@@ -365,7 +365,7 @@ h1, h2, h3, h4, p { margin: 0; }
   display: grid; place-items: center;
   transition: background .15s, border-color .15s, color .15s;
 }
-/* 보이는 원은 작게, 누르는 영역은 52px로 넉넉하게 (아이 태블릿 터치용) */
+/* 보이는 원은 작게, 누르는 영역은 48px로 넉넉하게 (아이 태블릿 터치용) */
 .check-btn::after { content: ''; position: absolute; inset: -8px; border-radius: 50%; }
 .check-btn.on { background: var(--sage); border-color: var(--sage); color: #fff; }
 .done-label { font-weight: 800; color: var(--ink-2); font-size: .95rem; }

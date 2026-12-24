@@ -356,17 +356,18 @@ h1, h2, h3, h4, p { margin: 0; }
 
 .check-btn {
   position: relative;
-  width: 36px; height: 36px; border-radius: 50%;
-  border: 2px solid var(--line-2);
+  width: 24px; height: 24px; border-radius: 50%;
+  border: 1.75px solid var(--line-2);
   background: #fff;
   color: transparent;
-  font-size: 1.02rem; line-height: 1; font-weight: 800;
+  font-size: .8rem; line-height: 1; font-weight: 800;
+  padding: 0; margin: 0;
   cursor: pointer; flex-shrink: 0;
   display: grid; place-items: center;
   transition: background .15s, border-color .15s, color .15s;
 }
-/* 보이는 원은 작게, 누르는 영역은 48px로 넉넉하게 (아이 태블릿 터치용) */
-.check-btn::after { content: ''; position: absolute; inset: -8px; border-radius: 50%; }
+/* 보이는 원은 24px로 작게, 누르는 영역은 44px로 넉넉하게 (아이 태블릿 터치용) */
+.check-btn::after { content: ''; position: absolute; inset: -11.75px; border-radius: 50%; }
 .check-btn.on { background: var(--sage); border-color: var(--sage); color: #fff; }
 .done-label { font-weight: 800; color: var(--ink-2); font-size: .95rem; }
 .unit.done .done-label { color: var(--sage-d); }

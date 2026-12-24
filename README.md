@@ -98,3 +98,11 @@ screenshots/            대표 스크린샷
 - 새 배포 뒤에는 홈 화면 앱을 닫았다가 다시 열면 반영됩니다.
 - Supabase 무료 프로젝트는 오래 쓰지 않으면 일시 정지될 수 있습니다. 그때는 대시보드에서 프로젝트를 다시 켜면 데이터는 그대로 살아납니다.
 - 테스트 계정·기록·MP3는 검증이 끝난 뒤 모두 삭제했습니다.
+
+## 검증 결과 (2026-12-24)
+
+- **로컬 점검**: Playwright E2E `work/hayul_e2e.py local` **149/149 통과** — 미로그인 차단(/api/data·/api/audio `unauthorized`), 가입 검증·계정 생성·로그인 유지·로그아웃·재로그인, 수학·국어·과학·사회 6단계 진입과 단원 체크·심화 추천 기본값/토글·자가평가·단원평가 75점(80점 미만 경고)/90점, 쎈 연산 접힘·펼침·완료, 수학 단원 오답 추가→오답 탭 남은 오답 우선 정렬→완료 시 하단 이동·필터·수정·삭제, 영어 15일 카드·두 체크 따로·MP3 업로드→재생/일시정지/진행바(seek)→교체→오류 시 `다시 불러오기`→삭제, 다른 브라우저 컨텍스트 기기 간 동기화, 가짜 날짜로 `이번 주` 배지(2027-01-06 → 1단계 1단원, 2027-04-14 → 3단계 3단원), 390·768·1024px 가로 넘침 0, 콘솔·페이지 오류 0.
+- **배포본 점검**: Vercel에서 내려받은 13개 파일이 저장소와 SHA-256 일치. 배포 URL의 실제 서버리스 함수(`/api/auth`·`/api/data`·`/api/audio`)와 실제 Supabase로 같은 E2E `work/hayul_e2e.py mirror` **149/149 통과**.
+- **실브라우저 라이브 확인**: https://hayul-exam.vercel.app 을 실제 Chrome으로 열어 로그인 → 영어 탭 → MP3 직접 업로드(Supabase Storage) → 재생(0:02/0:02 진행) → 삭제까지 확인.
+- **테스트 데이터 정리**: `hy_families`·`hy_sessions`·`hy_unit_progress`·`hy_ssen_progress`·`hy_wrong_notes`·`hy_english_progress`·`hy_english_audio` 모두 **0행**, 버킷 `hy-english-audio` 객체 **0개**. `anon`/`authenticated`의 `hy_*` 함수 실행 권한 0, 테이블 SELECT 권한 없음(RLS 켜짐), `service_role`만 접근.
+- **대표 스크린샷** (`screenshots/`): `deploy-login-mobile.png`, `deploy-signup-mobile.png`, `deploy-home-tablet.png`(1024), `deploy-home-tablet-portrait.png`(768), `deploy-home-mobile.png`(390), `deploy-math-low-score-tablet.png`, `deploy-math-tablet.png`(전체), `deploy-math-mobile.png`, `deploy-english-player-tablet.png`, `deploy-english-tablet-full.png`, `deploy-wrong-notes-tablet.png`, `deploy-live-english-player.png`(실서비스 라이브). `local-*`은 같은 화면을 로컬 서버로 점검한 것.

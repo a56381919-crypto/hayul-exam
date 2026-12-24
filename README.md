@@ -92,5 +92,9 @@ screenshots/               대표 스크린샷(v3-*.png)
   - 반응형 390/768/1024px: 가로 넘침 0, `main` 하단 여백 210px, 맨 끝까지 스크롤 후 마지막 내용이 탭바 위로 **140px 이상**(짧은 화면은 더 큼), 390px 플레이어가 떠 있을 때 플레이어 바 위로 여유 확보, 플레이어 바 `bottom` = 탭바 `top`(1024: 830.0=830.0).
   - 다크 모드: 배경 `rgb(20,32,51)`=`#142033`, 카드 `rgb(30,45,69)`=`#1e2d45`, 잉크 `rgb(238,244,251)`=`#eef4fb`, Jua 제목 유지. 콘솔·페이지 오류 0.
   - 테스트 계정 20개·MP3 1개 정리 후 남은 가족 계정 `['aaa','maeumjaram']`, 기존 `hy_unit_progress` 2행(수학 1단계 u1·u2, done=false) 그대로, `hy_planner_state`·`hy_ssen_progress`·`hy_wrong_notes`·`hy_english_progress`·`hy_english_audio` 0행, 버킷 객체 0개, 기존 세션 3개 유지.
-- **배포본 검증**: (아래 "배포 반영"에 결과를 이어 적습니다.)
+- **커밋·배포**: `7c8347f` → `origin/main` push, Vercel 자동 배포 확인(https://hayul-exam.vercel.app, 2026-12-24).
+- **배포본 검증**:
+  - 배포 URL에서 내려받은 정적 파일 **196개** 모두 저장소와 SHA-256 일치 — `index.html f4a6d464…43511`, `manifest.json 52895969…7815a`, `assets/app.js fb8858c3…a0e0`, `assets/curriculum.js 149b0f56…62ee`, `assets/styles.css 3a73144d…7e82`, `assets/fonts/fonts.css 24934bb5…3f7d`, `assets/fonts/gf/*.woff2` 182개 포함(불일치 0, 누락 0).
+  - 배포 URL의 실제 Vercel 서버리스 함수(`/api/auth`·`/api/data`·`/api/audio`)와 실제 Supabase로 같은 E2E **`work/hayul_v3_verify.py mirror` 306/306 통과**. 종료 시 테스트 계정 5개 정리, 남은 가족 계정 `['aaa','maeumjaram']`, `hy_*` 기록 0행·버킷 0개·기존 세션 3개 유지.
+  - 배포본 미러 스크린샷: `screenshots/deploy-v3-today.png`, `deploy-v3-parent.png`, `deploy-v3-subjects-eng.png`, `deploy-v3-subjects-math.png`, `deploy-v3-english-player.png`, `deploy-v3-wrong.png`, `deploy-v3-dark.png`, `deploy-v3-today-mobile.png` (원본 `work/hayul-v3-mirror-shots/`).
 - **대표 스크린샷** (`screenshots/`): `v3-today.png`(1024 오늘), `v3-today-mobile.png`(390), `v3-parent.png`(요청 카드+월간 달력), `v3-subjects-math.png`(수학 1단계 체크·자가평가 85점), `v3-subjects-eng.png`(영어 원서 Nate 8권·MP3), `v3-english-player.png`(하단 플레이어 바), `v3-wrong.png`(오답), `v3-dark.png`(다크모드), `v3-today-fakedate.png`(2027-01-11 밀린 것).

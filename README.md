@@ -109,3 +109,24 @@ screenshots/               대표 스크린샷(v3-*.png, v4-*.png)
   - 배포 URL의 실제 Vercel 서버리스 함수(`/api/auth`·`/api/data`·`/api/audio`)와 실제 Supabase로 같은 E2E **`work/hayul_v3_verify.py mirror` 306/306 통과**. 종료 시 테스트 계정 5개 정리, 남은 가족 계정 `['aaa','maeumjaram']`, `hy_*` 기록 0행·버킷 0개·기존 세션 3개 유지.
   - 배포본 미러 스크린샷: `screenshots/deploy-v3-today.png`, `deploy-v3-parent.png`, `deploy-v3-subjects-eng.png`, `deploy-v3-subjects-math.png`, `deploy-v3-english-player.png`, `deploy-v3-wrong.png`, `deploy-v3-dark.png`, `deploy-v3-today-mobile.png` (원본 `work/hayul-v3-mirror-shots/`).
 - **대표 스크린샷** (`screenshots/`): `v3-today.png`(1024 오늘), `v3-today-mobile.png`(390), `v3-parent.png`(요청 카드+월간 달력), `v3-subjects-math.png`(수학 1단계 체크·자가평가 85점), `v3-subjects-eng.png`(영어 원서 Nate 8권·MP3), `v3-english-player.png`(하단 플레이어 바), `v3-wrong.png`(오답), `v3-dark.png`(다크모드), `v3-today-fakedate.png`(2027-01-11 밀린 것).
+
+## 검증 결과 (v4 · 2026-12-24)
+
+- **로컬 Playwright `work/hayul_v4_verify.py mock` 147/147 통과** (저장소 파일 + 같은 계약의 메모리 mock API, 대표 스크린샷 생성용)
+  - 비로그인: 로그인 화면만, 핸들·드로어 숨김, `/api/data` 차단. 로그인 후: 핸들이 오른쪽 가장자리(오른쪽 끝 1024 밀착)·세로 45% 위치·본문 내용/하단 탭바/오디오 바와 겹침 0, `elementFromPoint`가 핸들.
+  - 열기/닫기: 핸들 클릭 → 드로어 오른쪽 슬라이드·백드롭·스크롤 잠금·핸들이 드로어 왼쪽 `▶ 닫기` 탭으로 이동, `✕`·핸들 재클릭·`Escape`·백드롭 클릭 각각 닫힘, 다른 탭에서도 핸들 유지.
+  - 매주 반복 일정(요일 복수 선택·시작/종료·메모) 저장 → `S.sched` 필드·`오늘의 스케줄`·주간 목록 반영, 빈 이름/요일 미선택/종료<시작 오류 안내, 새로고침 후 서버 동기화 유지.
+  - 다른 브라우저 컨텍스트(390px)에서 로그인 즉시 반영·두 번째 일정 추가 → A 새로고침에 반영(2개), 오늘 일정 시간순(15:00→17:00).
+  - 특정 날짜 일정(날짜 입력 전환·기본값 오늘·저장) → `kind=date`, `days=[]`, 날짜 표시, `전체/월~일` 요일 칩 개수·필터(빈 요일 안내 포함).
+  - 수정 폼 기존 값·요일 선택 표시, 이름/시간/메모 수정 → 서버·`오늘의 스케줄`·목록 반영, 취소. 삭제 확인 모달(취소/확정)·드로어 유지·스크롤 잠금 유지·새로고침 후 유지.
+  - 가짜 시각 15:30 KST: `지금 피아노 교실 15:30 – 16:30`·`다음 수영 17:00 – 18:00`, 첫 줄 `지금` 강조(썬 옐로우)·둘째 줄 `다음` 배지.
+  - 반응형 390×844·768×1024·1024×900: 닫힘/열림/폼 열림 모두 가로 넘침 0, 드로어 내부 가로 넘침 0, 핸들·드로어 화면 안. 다크모드 390: 배경 `#142033`, 드로어 `#1e2d45`, 잉크 `#eef4fb`, Gowun Dodum 유지. 콘솔·페이지 오류 0.
+  - 기존 `오늘 할 일` 목록·개수·기존 S 키(`done·mv·wrong·score·self·req·eng·plan`)가 일정 추가/수정/삭제 뒤에도 그대로(학원 일정과 분리).
+- **로컬 Playwright `work/hayul_v4_verify.py local` 157/157 통과** (실제 Supabase, 로컬 서버가 `/api/*`를 같은 계약으로 구현). 테스트 계정 3개 정리 후 가족 계정 `['aaa','maeumjaram']`, `hy_families` 2·`hy_planner_state` 2·`hy_unit_progress` 2·`hy_sessions` 3 등 모든 `hy_*` 행의 개수와 SHA-256이 검증 전과 일치.
+- **기존 v3 기능 회귀** `work/hayul_v3_verify.py local` **305/306** — 유일한 실패는 예전 기대값인 `hy_planner_state 정리 후 0행` 한 항목뿐(현재 기존 가족 2개가 실제로 쓰는 planner 행 2개가 있어 그대로 보존됨). v3 기능 체크 305개 모두 통과.
+- **커밋·배포**: `5d1357a6a859264a8b8ab4361de4fcf23d6db104` (`5d1357a`) → `origin/main` push, Vercel 자동 배포 확인(https://hayul-exam.vercel.app, 2026-12-24).
+- **배포본 검증**:
+  - 배포 URL에서 내려받은 정적 파일 **196개** 모두 저장소와 SHA-256 일치(불일치 0, 누락 0) — `index.html 7c17e348…88de`, `assets/app.js 5c95ca35…2fd9`, `assets/styles.css 83009454…910c`, `manifest.json 52895969…815a`, `assets/curriculum.js`·`fonts.css`·`fonts/gf/*.woff2` 182개 포함.
+  - 배포 URL의 실제 Vercel 서버리스 함수(`/api/auth`·`/api/data`)와 실제 Supabase로 같은 E2E **`work/hayul_v4_verify.py mirror` 157/157 통과**. 종료 시 테스트 계정 3개 정리, 가족 계정 `['aaa','maeumjaram']`·`hy_*` 모든 행 개수·SHA-256 원상복구 확인.
+  - 배포본 미러 스크린샷: `screenshots/deploy-v4-handle.png`, `deploy-v4-drawer.png`, `deploy-v4-drawer-mobile.png`, `deploy-v4-drawer-dark.png` (원본 `work/hayul-v4-mirror-shots/`).
+- **대표 스크린샷** (`screenshots/`): `v4-handle.png`(1024 오른쪽 펼침 핸들), `v4-drawer.png`(1024 드로어 — 지금/다음·오늘의 스케줄·주간 시간표), `v4-drawer-mobile.png`(390 모바일), `v4-drawer-dark.png`(390 다크모드).

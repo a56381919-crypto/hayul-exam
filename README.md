@@ -123,3 +123,41 @@ screenshots/            대표 스크린샷
 - 탭 확인: 보이는 원 바깥 왼쪽 8px 지점을 탭해도 완료 체크가 켜지고 꺼짐(터치 영역 44px 동작).
 - 확인: 배포본 `assets/styles.css` SHA-256 `e6987b22…fb87be`가 저장소와 일치(정적 파일 12개 모두 일치), 390·768·1024px 가로 넘침 0.
 - 스크린샷: `deploy-math-check-24.png`, `deploy-ssen-check-24.png`, `deploy-math-check-24-mobile.png`, `local-math-check-24.png`, `local-ssen-check-24.png`, `local-math-check-24-mobile.png`, `local-check24-zoom-dpr2.png`(기록 화면은 Supabase 대신 로컬 목 응답으로 렌더).
+
+## 6가지 개선 (2026-12-24 · v2)
+
+1. **홈 `오늘 할 일` 카드** — 최종 목표 배너 아래·큰 버튼 6개 위. 오늘(KST) 기준 ① 영어 오늘 카드(기간 밖이면 마감 전 가장 가까운 미완료 카드 + `마감 지남`)의 `집중듣기`/`워크북` 체크, ② 수학 이번 주 단원 완료 체크(일정 시작 전 `1월 4일 시작 · 첫 단원 …`), ③ 쎈 연산 오늘 기간 책 안내 + 완료 체크 + `바로가기`, 밀린 영어가 있으면 **`밀린 영어 N일`** 배지(누르면 영어 탭). 홈에서 누른 체크는 바로 서버 저장·동기화. 체크 원은 24px 단정 크기.
+2. **영어 `밀림` 표시 + 오늘 자동 이동** — 지난 날(`item.date < todayKST`) 중 `집중듣기`/`워크북`이 덜 찬 카드에 코랄 톤 `밀림` 배지(카드 테두리도 은은한 코랄), 영어 탭 상단 요약에 `밀린 영어 N일`. 영어 탭에 들어올 때마다 오늘 날짜 카드(기간 밖이면 가장 가까운 날짜 카드)로 `scrollIntoView({behavior:'smooth', block:'start'})` + `scroll-margin-top: 84px`/`scroll-margin-bottom: 130px`로 헤더·탭바에 가리지 않음.
+3. **하단 탭바 가림 해결** — `.main` 하단 여백을 `calc(var(--tabbar-h) + 74px + env(safe-area-inset-bottom, 0px))`(모바일 실측 144px, 768/1024px 152px)로 늘림.
+4. **영어 날짜 카드 간격** — `.eng-days { display:flex; flex-direction:column; gap:16px }` (모든 화면 16px).
+5. **6단계 기출 월별 8개** — 수학·국어·과학·사회 모두 `u1 2027년 8월`(8/2~31) → `u2 2027년 9월` → … → `u8 2028년 3~4월 실전`(3/1~4/8). 단원마다 실제 기간이 이름 옆에 표시되고, 완료 체크·심화·자가평가·단원평가 점수(0~100)·오답 기록이 그대로 저장·진행률(체크포인트 N/8)에 반영. 저장 키(`subject|stage|unit_id`)와 `hy_unit_progress`·`hy_wrong_notes` 구조는 그대로라 기존 기록과 호환.
+6. **오답노트 전 과목 확장** — 국어·과학·사회 단원 아래에도 수학과 똑같은 오답 기록 영역(`+ 오답 추가`, 수정·삭제, `다시 풀었어요`). `오답` 탭: 전 과목 안내 문구, 카드마다 과목 배지(`수`/`국`/`과`/`사`) + 단계·단원, 남은 오답 먼저 정렬, 상태 필터(`전체`/`남은 오답`/`완료`) + 과목 필터(`전체`/`수`/`국`/`과`/`사`), 상단 `+ 오답 추가`(과목·단계·단원 선택 모달).
+
+### DB 변경 (Supabase `nwvnwhucpfjuplectnij` · `hy_`만)
+
+- `hy_wrong_notes.subject` check 제약: `check (subject in ('math'))` → `check (subject in ('math','korean','science','social'))`.
+- `hy_wrong_add` RPC: `p_subject`를 검증해 그대로 `subject` 컬럼에 저장(이전에는 `'math'` 고정). 함수 시그니처는 그대로라 권한(`service_role`만) 변동 없음.
+- `api/data.js`의 `wrong_add`가 `body.subject`를 전달(없으면 `'math'`).
+- 적용 SQL: `supabase/hy-migration-v2-wrong-subjects.sql`(여러 번 실행해도 안전). `supabase/hy-schema.sql`도 새 제약·함수로 갱신.
+- 기존 `hy_wrong_notes` 행(모두 `subject='math'`)은 그대로 유효하며, `studies`·`profiles`·`함께챌린지`·`마음자람홈스쿨` 객체는 건드리지 않음. 사용자가 직접 만든 가족 계정(`maeumjaram`, `aaa`)과 그 기록도 유지.
+
+### 검증 결과 (v2)
+
+- **로컬 Playwright `work/hayul_v2_verify.py local` 139/139 통과** — 홈 오늘 할 일(카드 순서·영어 두 체크 홈 저장/새로고침 유지·`밀린 영어 2일` 배지→영어 탭·수학 `1월 4일 시작` 안내·쎈 연산 안내/바로가기), 가짜 날짜 2027-01-06(이번 주 수학 단원 홈 체크→수학 탭 1/6 반영, 쎈 연산 `오늘 기간` 체크, 영어 마감 지남 → d15 자동 스크롤)/2026-12-20(시작 전 → d01로 이동)/2027-01-12(2주차 약수와 배수)/2027-01-04(홈 체크 동기화), 영어 밀림 배지(색 rgb(251,227,214)·rgb(178,83,47), 완료 시 0개), 자동 스크롤(오늘 카드 top 84px, 탭바 위), 카드 간격 16px, 6단계 4과목 8개 항목·기간·하단 안내 + 8번째 항목 완료/심화/자가평가/92점 저장·새로고침 유지·1/8, 전 과목 오답 추가(수·국·과·사+오답 탭 상단 추가)→과목 배지·정렬→상태·과목 필터→완료 이동→수정→삭제→서버 `subject` 확인, 24px 체크(홈·단원·쎈·영어·오답), 콘솔·페이지 오류 0.
+- **하단 탭바 가림 실측** (맨 끝까지 스크롤 후 `탭바 top − 마지막 요소 bottom`, 40px 이상 기준 전부 통과):
+
+  | 화면 | 390 모바일 | 768 세로 | 1024 가로 |
+  | --- | --- | --- | --- |
+  | 홈 마지막 버튼 | 131.6px | 122.5px | 122.4px |
+  | 영어 마지막 카드·MP3 버튼 | 73.8px | 81.7px | 81.7px |
+  | 수학 쎈 연산 마지막 책 | 90.2px | 97.5px | 98.0px |
+  | 국어 6단계 마지막 단원 | 145.3px | 136.6px | 136.6px |
+  | 과학 6단계 마지막 단원 | 145.6px | 136.2px | 136.2px |
+  | 사회 6단계 마지막 단원 | 145.8px | 136.2px | 136.2px |
+  | 오답 탭 마지막 카드 | 74.2px | 82.2px | 82.2px |
+
+  `.main` 하단 padding 계산값: 390px **144px**, 768/1024px **152px**.
+- **기존 E2E `work/hayul_e2e.py local` 149/149 통과**(v2 UI에 맞춰 단원별 오답 영역·과목 배지 단언 갱신).
+- **배포본 검증**: 커밋 `52171f0` 이후 Vercel 자동 배포 완료. 배포 URL에서 내려받은 정적 파일 13개 SHA-256이 저장소와 전부 일치(`app.js 6a2c22da…`, `curriculum.js 149b0f56…`, `styles.css 103b5c70…`). 배포된 서버리스 함수 그대로 `hayul_v2_verify.py mirror` **139/139**, `hayul_e2e.py mirror` **149/149** 통과.
+- **테스트 데이터 정리**: 테스트 계정(`hy_v2_*`, `hy_e2e_*`)·기록·MP3 모두 삭제(남은 계정 0). 사용자가 만든 가족 계정 2개와 기록은 그대로.
+- **스크린샷** (`screenshots/`): `v2-home.png`(1024, `밀린 영어 1일`), `v2-home-mobile.png`(390), `v2-home-now.png`(2027-01-06: 이번 주 수학 체크·쎈 연산 오늘 기간·`밀린 영어 13일`), `v2-english.png`(마감 후 자동 스크롤된 d15 + `밀림` 배지), `v2-english-auto.png`, `v2-english-top.png`, `v2-english-mobile.png`, `v2-stage6.png`(6단계 월별 8개), `v2-stage6-full.png`, `v2-math-bottom.png`, `v2-math-bottom-mobile.png`(쎈 연산 마지막 항목과 탭바 사이 여유), `v2-wrong-notes.png`(과목 배지·과목 필터), `v2-wrong-add.png`(과목·단계·단원 선택 모달), `v2-home-full.png`.

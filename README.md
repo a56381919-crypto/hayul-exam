@@ -174,3 +174,28 @@ screenshots/               대표 스크린샷(v3-*.png, v4-*.png, v5-*.png, v6-
   - 배포본 미러(위 196개 파일) + 인메모리 mock API로 `work/hayul_v5_verify.py mirror` **81/81 통과**(mock과 같은 항목 전부).
   - 배포본 미러 스크린샷: `screenshots/deploy-v5-sched-form-mobile.png`(390), `deploy-v5-sched-form-320.png`(320), `deploy-v5-sched-form-tablet.png`(768), `deploy-v5-sched-form-dark.png`(390 다크) — 원본 `work/hayul-v5-mirror-shots/`.
 - **대표 스크린샷** (`screenshots/`): `v5-sched-form-mobile.png`(390 추가 폼), `v5-sched-form-320.png`(320 추가 폼), `v5-sched-form-tablet.png`(768 2열), `v5-sched-form-desktop.png`(1024), `v5-sched-form-dark.png`(390 다크), `v5-sched-edit-390.png`(수정 폼), `v5-sched-saved-390.png`(저장 후 오늘의 스케줄·목록).
+
+## 검증 결과 (v6 · 2026-12-24) — 투플 · 프로필 · PIN 잠금 · 비밀번호 변경
+
+- **로컬 Playwright `work/hayul_v6_verify.py mock` 196/196 통과** (저장소 파일 + 같은 계약의 메모리 mock API, 대표 스크린샷 생성)
+- **로컬 Playwright `work/hayul_v6_verify.py local` 209/209 통과** (실제 Supabase + 로컬 서버가 `/api/*`를 같은 계약으로 구현)
+- **배포본 미러 `work/hayul_v6_verify.py mirror` 209/209 통과** (배포 URL에서 내려받은 196개 정적 파일 + 배포 URL의 실제 Vercel 함수 + 실제 Supabase)
+- 회귀: `work/hayul_v5_verify.py mock` **81/81**, `work/hayul_v4_verify.py mock` **147/147** 통과. 콘솔·페이지 오류 0.
+- 검증 항목 요약:
+  - **로그인·이름/로고**: 로그인 화면 `Today Plan`(13px, 작게) / `투 플`(44px, 크게, 가운데 정렬) · `<title> 투 플 · Today Plan` · 로그인 화면에서 `하율`·`초졸 검정고시`·`오늘의 공부` 문구 0 · `.login-goal` 제거 · 상단 헤더 `Today Plan / 투 플`, `하율 검정고시` 부제 제거. 비로그인 `/api/data`·`parent_pin_setup`·`change_password` 차단.
+  - **기존 데이터 호환(v1 → 하율)**: 기존 앱이 저장해 둔 평면 state(`done·mv·wrong·score·self·req·el·eng·plan·sched`)를 그대로 넣고 로그인 → 하율 프로필에 완료 체크·오답 3일 뒤 복습·학원 일정·점수 85·자가평가 `잘함`·영어 `단어 10개`·MTH 4권 날짜·선택과목 `도덕` 모두 유지. 저장부터 `{ v: 2, profiles: { hayul, hamin }, 최상위 키 = hayul 미러 }`로 바뀌며 기존 키 값 100% 보존, 하민은 빈 상태로 시작.
+  - **하율 ↔ 하민 분리**: 하민 오늘 할 일 직접 추가·체크·일정 조정·✕ 지우기, 하민 학원 일정(드로어에 프로필명 표시), 하민 오답, 하민 과목별 계획(`S.subj`) — 하율의 교육과정·일정·오답과 서로 보이지 않고 `profiles.hayul`/`profiles.hamin`에 따로 저장. 새로고침 후 마지막 프로필 유지(localStorage).
+  - **부모 탭 PIN**: 최초 설정(PIN 불일치·숫자만 4자리 검증) → 다른 탭 갔다 오면 자동 잠금 → 틀린 PIN 거부(남은 횟수 안내, 4회) → 맞는 PIN 해제 → 새로고침 후 재잠금 → 부모 PIN 변경(틀린 현재 PIN 거부 → 새 PIN 성공) → 새 PIN으로 해제·예전 PIN 거부.
+  - **아이 프로필 PIN**: 부모 탭에서 하민 2468 설정 → 부모 탭을 나간 뒤 하민 전환 시 PIN 게이트(하단 탭·본문·일정 핸들 숨김, 하민 데이터 비노출) → 오답 거부 → 정답 열림 → 새로고침 시 잠긴 마지막 프로필이라 바로 게이트 → 부모 PIN 해제 중에는 PIN 없이 바로 전환 → 하민 해제(모달 확인) 후 PIN 없이 바로 전환, 하율도 같은 흐름으로 설정·해제. 서버가 틀린 부모 PIN의 아이 PIN 설정·해제를 거부.
+  - **가족 계정 비밀번호 변경**: 틀린 현재 비번 거부 · 확인 불일치 거부 · 4자 미만 거부 → 변경 성공(“가족 계정 비밀번호를 바꿨어요…”) → 현재 세션 유지 → 예전 비번 로그인 거부 · 새 비번 로그인 성공(UI·API 둘 다).
+  - **보안(실서버)**: DB `hy_family_pins.parent_pin_hash`가 `$2a$`/`$2b$` bcrypt 해시, 평문 미저장. 5회 연속 실패 → `locked=true`, 잠금 중에는 맞는 PIN도 거부(5분). `hy_parent_pin_setup` 덮어쓰기 거부(`already_set`). `pin_status` 응답은 불리언 3개만. 모든 PIN·비밀번호 함수 `service_role`만 execute(`anon`·`authenticated` false).
+  - **반응형·다크**: 320·390·768·1024px 로그인·오늘·하민 오늘·부모 PIN 설정·부모 설정(PIN 관리 박스 4개·입력칸) 가로 넘침 0. 프로필 버튼 2개 화면 안·겹침 0, 프로필 바가 본문 제목을 가리지 않음. 하민 할 일 입력칸·추가 버튼 한 줄에 화면 안. 320px 프로필 PIN 게이트 화면 안. 다크 390: 배경 `#142033`, 잉크 `#eef4fb`, 선택 프로필 버튼 `#6b5a17`, `Gowun Dodum` 유지, 넘침 0.
+- **커밋·배포**: `3bb8e5b27c21980161a65292ed1508b97745c5bf` (`3bb8e5b`) → `origin/main` push, Vercel 자동 배포 확인(https://hayul-exam.vercel.app, 2026-12-24).
+  - 배포 URL에서 내려받은 정적 파일 **196개 모두 저장소와 SHA-256 일치**(불일치 0, 누락 0) — `index.html 254754030bed69173cb01a4405b5bfabb9273ba7c3035c22ac4cf1648b1d8bef`, `assets/app.js 2a11a7cf07bcb2644a2308a46278921d2ff8533f40326cce10d6027f638df950`, `assets/styles.css 23f2d09b9ba9dbfa1af505c81f070a899433025744c28b32099e7ac124a5ef35`, `manifest.json c9d48a62969af92a16e9763fbdcb0774cb533dd565e7dc12007c9032c36c547e`, `curriculum.js`·`fonts.css`·`fonts/gf/*.woff2` 182개 포함(`work/hayul_v6_mirror_download.py` → `work/hayul-v6-mirror-sha.json`).
+  - 배포본 미러 스크린샷(`work/hayul-v6-mirror-shots/` → `screenshots/deploy-v6-*.png`): `deploy-v6-login.png`, `deploy-v6-profile-switch.png`, `deploy-v6-hamin-today.png`, `deploy-v6-parent-pin-lock.png`, `deploy-v6-parent-settings.png`, `deploy-v6-dark.png`.
+- **대표 스크린샷** (`screenshots/`): `v6-login.png`(390 로그인 — Today Plan / 투 플), `v6-profile-switch.png`(1024 프로필 바), `v6-hamin-today.png`(390 하민 오늘 할 일 추가), `v6-parent-pin-lock.png`(390 부모 PIN 잠금), `v6-parent-settings.png`(1024 PIN 관리·비밀번호 변경), `v6-dark.png`(390 다크모드).
+- **DB·계정 정리**:
+  - v6 마이그레이션 `supabase/hy-migration-v6-profiles-pin-pw.sql` 적용(2회 실행으로 재실행 안전 확인).
+  - 사용자 요청으로 **`aaa` 계정 삭제**: `hy_families`에서 `aaa` 1행 삭제(연결된 `hy_sessions` 1·`hy_planner_state` 1 cascade 삭제, 나머지 `hy_*` 행 0·버킷 객체 0). 삭제 후 `hy_families`에는 **`maeumjaram`만** 남음.
+  - `maeumjaram` 계정과 데이터는 보존: 테스트 전후 `hy_families` 1·`hy_sessions` 2·`hy_planner_state` 1·`hy_unit_progress` 2 행의 개수·SHA-256 일치. (`maeumjaram`의 `hy_planner_state`는 v1 평면 state 그대로이며 `done: {"2026-12-24|e1": true}` 등 현재 사용 기록이 유지됨. 다음 저장 때 하율 프로필로 자동 호환 이관.)
+  - 테스트 계정 전부 삭제, `hy_family_pins` 0행, 버킷 객체 0개.

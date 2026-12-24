@@ -76,8 +76,9 @@ input[type="number"] { -moz-appearance: textfield; }
   gap: 8px;
   flex-wrap: wrap;
 }
-.brand { display: flex; flex-direction: column; line-height: 1.15; }
-.brand-title { font-family: Jua, sans-serif; font-size: 22px; color: var(--ink); }
+.brand { display: flex; flex-direction: column; align-items: center; text-align: center; line-height: 1.08; }
+.brand-en { font-size: 11px; letter-spacing: .18em; color: var(--sub); font-family: 'Gowun Dodum', sans-serif; }
+.brand-title { font-family: Jua, sans-serif; font-size: 26px; letter-spacing: .16em; color: var(--ink); padding-left: .16em; }
 .brand-sub { font-size: 13px; color: var(--sub); }
 .topbar-right { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .save-chip {
@@ -96,6 +97,86 @@ input[type="number"] { -moz-appearance: textfield; }
 .btn.small, .btn.ghost.small { font-size: 14px; padding: 4px 10px; border-radius: 10px; }
 .btn.ghost { background: transparent; }
 .btn.primary { background: var(--leaf); color: var(--card); border-color: var(--leaf); font-family: Jua, sans-serif; font-size: 20px; }
+
+/* ---------- 아이 프로필 전환 바 (하율 / 하민) ---------- */
+.profile-bar {
+  max-width: 640px;
+  margin: 8px auto 0;
+  padding: 0 16px;
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+}
+.profile-btn {
+  flex: 1;
+  max-width: 180px;
+  min-height: 42px;
+  border-radius: 99px;
+  font-family: Jua, 'Gowun Dodum', sans-serif;
+  font-size: 18px;
+  padding: 6px 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  background: var(--card);
+  color: var(--sub);
+}
+.profile-btn.sel { background: var(--sun); color: var(--ink); border-color: var(--leaf); }
+.profile-btn .lock-ico { font-size: 12px; line-height: 1; }
+.app.gated #n, .app.gated #sd-handle, .app.gated #pl { display: none !important; }
+.app.gated main { padding-bottom: calc(36px + env(safe-area-inset-bottom, 0px)); }
+
+/* ---------- PIN 잠금·설정 화면 (부모 탭 · 프로필) ---------- */
+.pin-lock {
+  max-width: 420px;
+  margin: 22px auto 0;
+  background: var(--card);
+  border: 2px solid var(--line);
+  border-radius: 20px;
+  padding: 24px 18px 20px;
+  text-align: center;
+}
+.pin-lock-icon { font-size: 34px; line-height: 1; margin-bottom: 6px; }
+.pin-lock h1 { font-size: 30px; margin: 4px 0 6px; }
+.pin-desc { color: var(--sub); font-size: 15px; margin: 0 0 14px; }
+.pin-lock .field { text-align: left; }
+.pin-lock .field input { text-align: center; letter-spacing: .2em; font-size: 22px; min-height: 54px; }
+.pin-lock .field input::placeholder { letter-spacing: 0; font-size: 16px; color: var(--sub); }
+.pin-submit { width: 100%; min-height: 50px; margin-top: 10px; font-size: 19px; }
+.pin-cancel { margin-top: 10px; }
+#pin-error:empty { display: none; }
+#pin-error { margin-top: 10px; }
+.pin-hint { font-size: 13px; color: var(--sub); margin: 12px 0 0; }
+
+/* ---------- 부모 탭: PIN 관리 · 가족 계정 비밀번호 변경 ---------- */
+.pin-box {
+  border: 2px solid var(--line);
+  border-radius: 16px;
+  background: var(--card);
+  padding: 12px 14px 14px;
+  margin: 12px 0;
+}
+.pin-box h3 { font-family: Jua, 'Gowun Dodum', sans-serif; font-weight: 400; font-size: 20px; margin: 0 0 8px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pin-state { font-family: 'Gowun Dodum', sans-serif; font-size: 13px; padding: 2px 9px; border-radius: 99px; border: 1.5px solid var(--line); color: var(--sub); }
+.pin-state.on { background: var(--sun); color: var(--ink); border-color: var(--leaf); }
+.pin-box form { display: flex; flex-direction: column; gap: 8px; }
+.pin-box .field input { min-height: 46px; font-size: 18px; }
+.pin-box .field input[data-pin] { letter-spacing: .25em; }
+.pin-box .field input[data-pin]::placeholder { letter-spacing: 0; font-size: 15px; color: var(--sub); }
+.pin-box .row { margin-top: 2px; }
+.pin-box .row button { min-height: 42px; }
+.form-ok { border: 2px solid var(--leaf); color: var(--leaf); border-radius: 12px; padding: 8px 12px; font-size: 15px; margin-top: 6px; }
+.pin-box .form-err, .pin-box .form-ok { margin-top: 6px; }
+.form-msg:empty { display: none; }
+.form-msg { margin-top: 8px; }
+
+/* ---------- 하민 프로필: 오늘 할 일 직접 추가 · 과목별 계획 ---------- */
+.todo-add { display: flex; gap: 8px; margin: 12px 0 6px; }
+.todo-add input { flex: 1; min-width: 0; min-height: 46px; }
+.todo-add button { flex: none; min-height: 46px; padding: 8px 14px; font-family: Jua, 'Gowun Dodum', sans-serif; font-size: 17px; background: var(--leaf); color: var(--card); border-color: var(--leaf); }
+.task-del { flex: none; font-size: 12px; padding: 2px 8px; color: var(--late); border-color: var(--line); background: transparent; white-space: nowrap; }
+.profile-note { margin-top: 22px; font-size: 14px; color: var(--sub); }
 
 /* ---------- 본문 ---------- */
 main { max-width: 640px; margin: auto; padding: 12px 16px calc(210px + env(safe-area-inset-bottom, 0px)); }
@@ -216,8 +297,10 @@ nav .sel { background: var(--sun); }
   border-radius: 20px;
   padding: 28px 22px 24px;
 }
-.login-mark { width: 58px; height: 58px; border-radius: 16px; background: var(--bg); display: grid; place-items: center; font-size: 30px; margin-bottom: 12px; }
-.login-title { font-family: Jua, sans-serif; font-weight: 400; font-size: 34px; line-height: 1.2; margin: 0; }
+.login-mark { width: 58px; height: 58px; border-radius: 16px; background: var(--bg); display: grid; place-items: center; font-size: 30px; margin: 0 auto 8px; }
+.login-logo { text-align: center; margin: 2px 0 4px; }
+.login-logo-en { display: block; font-size: 13px; letter-spacing: .24em; color: var(--sub); margin-bottom: 2px; }
+.login-title { font-family: Jua, sans-serif; font-weight: 400; font-size: 44px; line-height: 1.15; margin: 0; letter-spacing: .16em; padding-left: .16em; }
 .login-goal { margin: 6px 0 0; color: var(--leaf); font-size: 16px; }
 .login-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 20px 0 16px; }
 .login-tab { min-height: 48px; font-size: 17px; color: var(--sub); }

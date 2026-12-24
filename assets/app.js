@@ -1,16 +1,19 @@
-/* 오늘의 공부 — 하율 초졸 검정고시 학습계획 (『오늘의 공부』 시안 전면 반영)
+/* 투플 (Today Plan) — 가족 학습 플래너
  * 로그인 전에는 어떤 학습 기록도 보여 주지 않는다.
- * 시안의 상태 객체 S(done·mv·wrong·score·self·req·el·eng·plan)는 가족 단위로 Supabase hy_planner_state 에
- * 서버 저장·동기화하고, MP3는 비공개 버킷 hy-english-audio(서명 URL)를 그대로 쓴다.
+ * 상태 객체는 가족 단위로 hy_planner_state 에 저장한다(v2: profiles: { hayul, hamin } — 기존 최상위 키는 hayul 로 호환).
+ * 부모 탭·아이 프로필 PIN 은 서버에서 bcrypt 해시로만 확인하고, MP3는 비공개 버킷 hy-english-audio(서명 URL)를 그대로 쓴다.
  */
 (function () {
   'use strict';
 
   var C = window.HY_CURRICULUM;
   var STORAGE_KEY = 'hy.session.v1';
+  var PROFILE_KEY = 'hy.profile.v1';
+  var PROFILES = ['hayul', 'hamin'];
+  var PROFILE_LABEL = { hayul: '하율', hamin: '하민' };
   var MAX_AUDIO_BYTES = 52428800;
   var SIGN_MARGIN_MS = 20000;
-  var STATE_VER = 1;
+  var STATE_VER = 2;
   var AUDIO_ALLOWED_MIME = ['audio/mpeg', 'audio/mp3'];
   var SIGN_TTL_RENEW = 30000;
 
@@ -148,6 +151,12 @@
   function emptyS() {
     return { v: STATE_VER, done: {}, mv: {}, wrong: [], score: {}, self: {}, req: {}, el: '', eng: {}, plan: {}, sched: [] };
   }
+  function emptyHaminS() {
+    var S = emptyS();
+    S.todo = []; // { i, d(날짜), t(할 일) }
+    S.subj = {}; // { '수학': [{ i, t }], ... }
+    return S;
+  }
   function validYMD(s) {
     if (!SD_DATE_RE.test(String(s || ''))) return false;
     var p = parseYMD(s);
@@ -193,6 +202,37 @@
     S.v = STATE_VER;
     return S;
   }
+  function normalizeHaminS(raw) {
+    var S = normalizeS(raw);
+    S.todo = [];
+    if (raw && typeof raw === 'object' && Array.isArray(raw.todo)) {
+      var seen = {};
+      raw.todo.forEach(function (it, n) {
+        if (!it || typeof it !== 'object') return;
+        var d = validYMD(it.d) ? String(it.d) : '';
+        var tt = String(it.t == null ? '' : it.t).trim().slice(0, 80);
+        if (!d || !tt) return;
+        var i = String(it.i || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24);
+        if (!i || seen[i]) i = 't' + n + Date.now().toString(36);
+        while (seen[i]) i += 'x';
+        seen[i] = true;
+        S.todo.push({ i: i, d: d, t: tt });
+      });
+    }
+    S.subj = {};
+    if (raw && typeof raw === 'object' && raw.subj && typeof raw.subj === 'object' && !Array.isArray(raw.subj)) {
+      Object.keys(raw.subj).forEach(function (k) {
+        if (!Array.isArray(raw.subj[k])) return;
+        S.subj[k] = raw.subj[k].filter(function (x) { return x && typeof x === 'object' && x.t; }).map(function (x, n) {
+          return {
+            i: String(x.i || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24) || ('h' + n + Date.now().toString(36)),
+            t: String(x.t).slice(0, 120)
+          };
+        });
+      });
+    }
+    return S;
+  }
 
   var state = {
     token: null,
@@ -205,7 +245,15 @@
     st: null,
     esub: '원서',
     ser: '',
+    profile: 'hayul',
+    P: { hayul: emptyS(), hamin: emptyHaminS() },
     S: emptyS(),
+    pins: { parent: false, hayul: false, hamin: false },
+    parentUnlocked: false,
+    parentPin: null,
+    parentError: '',
+    profileGate: null,
+    pinBusy: false,
     audio: {},
     audioCache: {},
     player: { dayId: null, playing: false, refreshing: false, renewing: false },
@@ -263,7 +311,13 @@
   var saveChain = Promise.resolve();
   var saveWaiting = 0;
   var saveInFlight = 0;
-  function snapshotS() { return JSON.parse(JSON.stringify(state.S)); }
+  function snapshotS() {
+    var h = state.P.hayul || emptyS();
+    var out = { v: STATE_VER, profiles: { hayul: state.P.hayul, hamin: state.P.hamin || emptyHaminS() } };
+    // 기존 클라이언트·기존 데이터 호환: 최상위 키는 하율 프로필과 같은 내용으로 맞춰 둔다
+    ['done', 'mv', 'wrong', 'score', 'self', 'req', 'el', 'eng', 'plan', 'sched'].forEach(function (k) { out[k] = h[k]; });
+    return JSON.parse(JSON.stringify(out));
+  }
   function persist() {
     if (!state.token) return Promise.resolve();
     state.lastMutationAt = Date.now();
@@ -303,6 +357,13 @@
   function base(d) {
     var S = state.S;
     var a = [];
+    if (state.profile === 'hamin') {
+      // 하민 프로필: 교육과정 자동 일정 없이 직접 추가한 할 일(S.todo)만 날짜별로
+      (S.todo || []).forEach(function (it) {
+        if (it && it.d === d) a.push({ id: d + '|td' + it.i, t: it.t, d: d });
+      });
+      return a;
+    }
     var w = weekdayOf(d);
     var n = daysDiff(BOOK_BASE, d) + 1;
     if (n >= 1 && n <= BOOKS.length) {
@@ -452,7 +513,8 @@
     return id ? '<button type="button" data-play="' + esc(id) + '">▶ 듣기</button>' : '';
   }
   function line(x, late) {
-    return '<div class="line">' + itemHtml(x, late) + playBtnForTask(x) + askBtn(x) + '</div>';
+    var del = /\|td/.test(x.id) ? '<button type="button" class="task-del" data-tdel="' + esc(x.id) + '" aria-label="할 일 지우기">✕</button>' : '';
+    return '<div class="line">' + itemHtml(x, late) + playBtnForTask(x) + askBtn(x) + del + '</div>';
   }
   function mp3Row(dayId, title) {
     if (state.uploading && state.uploadDay === dayId) {
@@ -494,14 +556,22 @@
   }
 
   /* ---------- 오늘 탭 ---------- */
+  function todoAddFormHtml() {
+    return '<form class="todo-add" id="todo-add-form" novalidate>' +
+      '<input id="todo-text" type="text" maxlength="80" autocomplete="off" placeholder="할 일을 적어 주세요 (예: 수학 문제집 10쪽)" aria-label="할 일">' +
+      '<button type="submit" id="todo-add-btn">추가</button></form>' +
+      '<small>고른 날짜(' + esc(nice(state.sel)) + ') 할 일에 추가돼요.</small>';
+  }
+
   function renderToday() {
     var T = todayKST();
     var sel = state.sel;
+    var isHamin = state.profile === 'hamin';
     var late = '';
     if (sel === T) {
       for (var n = 14; n >= 1; n--) {
         var d = addDays(T, -n);
-        if (d < '2026-12-22') continue;
+        if (!isHamin && d < '2026-12-22') continue;
         tasks(d).forEach(function (x) {
           if (!state.S.done[x.id] || state.kept[x.id]) late += line(x, d);
         });
@@ -515,9 +585,12 @@
       cal(state.view === '주') +
       '<h1>' + (sel === T ? (full(T) ? '오늘 끝! 🌱' : '오늘 할 일') : esc(nice(sel))) + '</h1>' +
       (sel === T ? '<small>' + esc(nice(T)) + '</small>' : '') +
-      (a.map(function (x) { return line(x); }).join('') || '<p class="empty">쉬는 날이에요.</p>') +
+      (a.map(function (x) { return line(x); }).join('') || '<p class="empty">' + (isHamin ? '할 일이 없어요. 아래에서 추가해 보세요.' : '쉬는 날이에요.') + '</p>') +
+      (isHamin ? todoAddFormHtml() : '') +
       (late ? '<h2>밀린 것</h2>' + late : '') +
-      '<p class="cur-note" data-curriculum-note>' + esc(C.CURRICULUM_NOTE) + '</p>';
+      (isHamin
+        ? '<p class="profile-note" data-profile-note>하민 프로필은 하율 프로필과 계획·학원 일정·오답이 섞이지 않아요.</p>'
+        : '<p class="cur-note" data-curriculum-note>' + esc(C.CURRICULUM_NOTE) + '</p>');
   }
 
   /* ---------- 과목 탭 ---------- */
@@ -529,6 +602,7 @@
   }
 
   function renderSubjects() {
+    if (state.profile === 'hamin') return renderHaminSubjects();
     if (state.subj === '영어') return renderEnglish();
     var p = state.st == null ? stageIndex(todayKST()) : state.st;
     if (p < 0 || p > 5) p = 0;
@@ -554,6 +628,30 @@
         return '<option value="' + i + '"' + (i === p ? ' selected' : '') + '>' + esc(x.name) + '</option>';
       }).join('') + '</select></p>' +
       '<small>★ 핵심 단원 (수학은 금요일에 심화 문제가 더해져요)</small>' + rows;
+  }
+
+  function renderHaminSubjects() {
+    var subjs = ['수학', '국어', '과학', '사회', '영어'];
+    if (subjs.indexOf(state.subj) < 0) state.subj = '수학';
+    if (!state.S.subj || typeof state.S.subj !== 'object') state.S.subj = {};
+    var list = Array.isArray(state.S.subj[state.subj]) ? state.S.subj[state.subj] : [];
+    var rows = list.map(function (x) {
+      var id = 'hsubj|' + x.i;
+      var on = !!state.S.done[id];
+      return '<div class="line">' +
+        '<button type="button" class="task ' + (on ? 'on' : '') + '" data-do="' + esc(id) + '" aria-pressed="' + on + '"><i aria-hidden="true">' + (on ? '✓' : '') + '</i><span>' + esc(x.t) + '</span></button>' +
+        '<button type="button" class="task-del" data-hsubj-del="' + esc(id) + '" aria-label="계획 지우기">✕</button></div>';
+    }).join('');
+    return '<h1>과목</h1><div class="row">' +
+      subjs.map(function (s) {
+        return '<button type="button" class="' + (s === state.subj ? 'sel' : '') + '" data-s="' + s + '" aria-pressed="' + (s === state.subj) + '">' + s + '</button>';
+      }).join('') + '</div>' +
+      '<p class="empty">하민 프로필은 하율의 검정고시 교육과정과 섞이지 않도록 따로 저장돼요. 과목을 골라 교재·분량을 직접 넣고 체크해 보세요.</p>' +
+      '<h2>' + esc(state.subj) + '</h2>' +
+      '<form class="todo-add" id="hsubj-add-form" novalidate>' +
+        '<input id="hsubj-text" type="text" maxlength="120" autocomplete="off" placeholder="교재나 분량 적기" aria-label="교재나 분량">' +
+        '<button type="submit" id="hsubj-add-btn">넣기</button></form>' +
+      (rows || '<p class="empty">아직 넣은 계획이 없어요.</p>');
   }
 
   function renderEnglish() {
@@ -672,7 +770,48 @@
     }
     html += '<h2>선택과목</h2><select id="el" aria-label="선택과목"><option value="">아직 안 정함</option>' +
       ELECTIVES.map(function (s) { return '<option' + (s === S.el ? ' selected' : '') + '>' + s + '</option>'; }).join('') + '</select>';
+    html += pinMgmtHtml();
     return html;
+  }
+
+  /* ---------- 부모 탭: PIN 관리 · 가족 계정 비밀번호 변경 ---------- */
+  function pinMgmtHtml() {
+    var profRows = PROFILES.map(function (p) {
+      var on = !!state.pins[p];
+      var lab = PROFILE_LABEL[p];
+      return '<div class="pin-box" data-pin-box="' + p + '">' +
+        '<h3>' + esc(lab) + ' 프로필 PIN <span class="pin-state ' + (on ? 'on' : '') + '" data-pin-state="' + p + '">' + (on ? '설정됨' : '없음') + '</span></h3>' +
+        '<form data-child-form="' + p + '" novalidate>' +
+          '<div class="field"><label for="ch-' + p + '-1">새 PIN 4자리</label><input id="ch-' + p + '-1" data-pin="1" type="password" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="4자리 숫자"></div>' +
+          '<div class="field"><label for="ch-' + p + '-2">한 번 더</label><input id="ch-' + p + '-2" data-pin="1" type="password" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="다시 입력"></div>' +
+          '<div class="row">' +
+            '<button type="submit" class="btn small" data-act="child-pin-set">' + (on ? 'PIN 바꾸기' : 'PIN 설정') + '</button>' +
+            (on ? '<button type="button" class="btn ghost small" data-act="child-pin-remove" data-cp="' + p + '">PIN 해제</button>' : '') +
+          '</div>' +
+          '<div class="form-msg" id="ch-' + p + '-msg"></div>' +
+        '</form></div>';
+    }).join('');
+    return '<h2 id="pin-mgmt">🔐 PIN 관리</h2>' +
+      '<div class="pin-box" data-pin-box="parent">' +
+        '<h3>부모 PIN 바꾸기</h3>' +
+        '<form id="pin-parent-change-form" novalidate>' +
+          '<div class="field"><label for="pp-cur">현재 부모 PIN</label><input id="pp-cur" data-pin="1" type="password" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="현재 4자리 PIN"></div>' +
+          '<div class="field"><label for="pp-new">새 부모 PIN 4자리</label><input id="pp-new" data-pin="1" type="password" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="새 4자리 PIN"></div>' +
+          '<div class="field"><label for="pp-new2">새 부모 PIN 한 번 더</label><input id="pp-new2" data-pin="1" type="password" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="새 PIN 한 번 더"></div>' +
+          '<div class="row"><button type="submit" id="pp-submit" class="btn small">부모 PIN 바꾸기</button></div>' +
+          '<div class="form-msg" id="pp-msg"></div>' +
+        '</form>' +
+      '</div>' + profRows +
+      '<h2 id="pw-change">🔑 가족 계정 비밀번호 변경</h2>' +
+      '<div class="pin-box" data-pw-box>' +
+        '<form id="pw-change-form" novalidate>' +
+          '<div class="field"><label for="pw-cur">현재 비밀번호</label><input id="pw-cur" type="password" autocomplete="current-password" maxlength="100"></div>' +
+          '<div class="field"><label for="pw-new">새 비밀번호 (4자 이상)</label><input id="pw-new" type="password" autocomplete="new-password" maxlength="100"></div>' +
+          '<div class="field"><label for="pw-new2">새 비밀번호 한 번 더</label><input id="pw-new2" type="password" autocomplete="new-password" maxlength="100"></div>' +
+          '<div class="row"><button type="submit" id="pw-change-submit" class="btn small">비밀번호 변경</button></div>' +
+          '<div class="form-msg" id="pw-msg"></div>' +
+        '</form>' +
+      '</div>';
   }
 
   /* ---------- 학원 일정 드로어 ---------- */
@@ -893,15 +1032,85 @@
     }).join('');
   }
 
+  function renderProfileBar() {
+    var el = $('profile-bar');
+    if (!el) return;
+    var cur = state.profileGate ? state.profileGate.profile : state.profile;
+    el.innerHTML = PROFILES.map(function (p) {
+      var on = p === cur;
+      var locked = !!state.pins[p];
+      return '<button type="button" class="profile-btn' + (on ? ' sel' : '') + '" data-profile="' + p + '" aria-pressed="' + on + '">' +
+        (locked ? '<span class="lock-ico" aria-hidden="true">🔒</span>' : '') + esc(PROFILE_LABEL[p]) + '</button>';
+    }).join('');
+  }
+
+  function renderParentLockHtml() {
+    var setup = !state.pins.parent;
+    if (setup) {
+      return '<div class="pin-lock" data-pin-lock="parent-setup">' +
+        '<div class="pin-lock-icon" aria-hidden="true">🔐</div>' +
+        '<h1>부모 PIN 설정</h1>' +
+        '<p class="pin-desc">부모 탭은 아이가 열어 볼 수 없도록 4자리 숫자 PIN으로 잠가 둬요. 처음 한 번만 정하면 돼요.</p>' +
+        '<form id="pin-form" data-pin-mode="parent-setup" novalidate>' +
+          '<div class="field"><label for="pin-new">부모 PIN 4자리</label><input id="pin-new" data-pin="1" type="password" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="4자리 숫자" aria-label="부모 PIN 4자리"></div>' +
+          '<div class="field"><label for="pin-new2">한 번 더</label><input id="pin-new2" data-pin="1" type="password" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="다시 입력" aria-label="부모 PIN 확인"></div>' +
+          '<div id="pin-error" role="alert"></div>' +
+          '<button type="submit" id="pin-submit" class="btn primary pin-submit">PIN 설정</button>' +
+        '</form></div>';
+    }
+    return '<div class="pin-lock" data-pin-lock="parent-verify">' +
+      '<div class="pin-lock-icon" aria-hidden="true">🔒</div>' +
+      '<h1>부모 PIN</h1>' +
+      '<p class="pin-desc">부모 탭은 PIN으로 잠겨 있어요. 4자리 PIN을 넣어 주세요.</p>' +
+      '<form id="pin-form" data-pin-mode="parent-verify" novalidate>' +
+        '<div class="field"><label for="pin-input">부모 PIN 4자리</label><input id="pin-input" data-pin="1" type="password" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="4자리 숫자" aria-label="부모 PIN"></div>' +
+        '<div id="pin-error" role="alert"></div>' +
+        '<button type="submit" id="pin-submit" class="btn primary pin-submit">잠금 해제</button>' +
+      '</form></div>';
+  }
+
+  function renderProfileGateHtml() {
+    var g = state.profileGate;
+    var lab = PROFILE_LABEL[g.profile];
+    return '<div class="pin-lock" data-profile-gate="' + esc(g.profile) + '">' +
+      '<div class="pin-lock-icon" aria-hidden="true">🔒</div>' +
+      '<h1>' + esc(lab) + ' 프로필</h1>' +
+      '<p class="pin-desc">이 프로필은 4자리 PIN으로 잠겨 있어요.</p>' +
+      '<form id="pin-form" data-pin-mode="profile-verify" data-profile="' + esc(g.profile) + '" novalidate>' +
+        '<div class="field"><label for="pin-input">' + esc(lab) + ' PIN 4자리</label><input id="pin-input" data-pin="1" type="password" inputmode="numeric" autocomplete="off" maxlength="4" placeholder="4자리 숫자" aria-label="' + esc(lab) + ' PIN"></div>' +
+        '<div id="pin-error" role="alert"></div>' +
+        '<button type="submit" id="pin-submit" class="btn primary pin-submit">열기</button>' +
+      '</form>' +
+      (g.from ? '<button type="button" class="btn ghost small pin-cancel" data-act="profile-gate-cancel">그만두기</button>' : '') +
+    '</div>';
+  }
+
   function draw() {
     if (!state.token) return;
     $('login-screen').hidden = true;
     $('app').hidden = false;
     var un = $('user-name');
     if (un) un.textContent = state.username || '';
+    renderProfileBar();
+    var appEl = $('app');
+    var gated = !!state.profileGate;
+    appEl.classList.toggle('gated', gated);
+    if (gated) {
+      if (state.sdOpen) { state.sdOpen = false; state.sdFormOpen = false; state.sdEditId = null; state.sdDraft = null; }
+      $('m').innerHTML = renderProfileGateHtml();
+      $('n').innerHTML = '';
+      setSchedUI();
+      return;
+    }
     var map = { '오늘': renderToday, '과목': renderSubjects, '오답': renderWrong, '부모': renderParent };
-    $('m').innerHTML = (map[state.tab] || renderToday)();
+    if (state.tab === '부모' && !state.parentUnlocked) {
+      $('m').innerHTML = renderParentLockHtml();
+    } else {
+      $('m').innerHTML = (map[state.tab] || renderToday)();
+    }
     renderNav();
+    var sp = $('sd-prof');
+    if (sp) sp.textContent = PROFILE_LABEL[state.profile];
     if (state.sdOpen) renderSchedDrawer();
   }
 
@@ -918,8 +1127,8 @@
     screen.innerHTML =
       '<div class="login-card">' +
         '<div class="login-mark" aria-hidden="true">📚</div>' +
-        '<h1 class="login-title">오늘의 공부</h1>' +
-        '<p class="login-goal">하율 초졸 검정고시 학습계획 · 최종 목표 ' + esc(C.FINAL_GOAL) + '</p>' +
+        '<div class="login-logo"><span class="login-logo-en">Today Plan</span><h1 class="login-title">투 플</h1></div>'
+      +
         '<div class="login-tabs" role="tablist">' +
           '<button class="login-tab ' + (mode === 'login' ? 'on' : '') + '" type="button" data-act="login-mode" data-mode="login" role="tab" aria-selected="' + (mode === 'login') + '">로그인</button>' +
           '<button class="login-tab ' + (mode === 'signup' ? 'on' : '') + '" type="button" data-act="login-mode" data-mode="signup" role="tab" aria-selected="' + (mode === 'signup') + '">가족 계정 만들기</button>' +
@@ -939,7 +1148,7 @@
         '</form>' +
         '<p class="login-hint">' +
           (mode === 'login'
-            ? '우리 가족만 아는 아이디와 비밀번호로 들어가요. 로그인 전에는 학습 기록이 보이지 않아요.'
+            ? '우리 가족만 아는 아이디와 비밀번호로 들어가요. 로그인 전에는 기록이 보이지 않아요.'
             : '아이디는 2~20자(한글·영문·숫자), 비밀번호는 4자 이상이에요. 비밀번호는 잠가서(해시) 저장돼요.') +
         '</p>' +
       '</div>';
@@ -951,6 +1160,7 @@
       case 'invalid_credentials': return '아이디 또는 비밀번호가 맞지 않아요.';
       case 'bad_username': return '아이디는 2~20자 한글·영문·숫자로 넣어 주세요.';
       case 'bad_password': return '비밀번호는 4자 이상이어야 해요.';
+      case 'wrong_password': return '현재 비밀번호가 맞지 않아요.';
       case 'network': return '인터넷 연결을 확인하고 다시 시도해 주세요.';
       default: return '잠시 후 다시 시도해 주세요.';
     }
@@ -967,6 +1177,14 @@
     state.token = null;
     state.username = null;
     state.S = emptyS();
+    state.P = { hayul: emptyS(), hamin: emptyHaminS() };
+    state.profile = 'hayul';
+    state.pins = { parent: false, hayul: false, hamin: false };
+    state.parentUnlocked = false;
+    state.parentPin = null;
+    state.parentError = '';
+    state.profileGate = null;
+    state.pinBusy = false;
     state.audio = {};
     state.audioCache = {};
     state.uploading = false;
@@ -1044,15 +1262,86 @@
     (res.audio || []).forEach(function (r) { audio[r.day_id] = r; });
     state.audio = audio;
     if (res.username) state.username = res.username;
-    if (res.state && typeof res.state === 'object' && !Array.isArray(res.state)) {
-      state.S = normalizeS(res.state);
+    var pins = res.pins || {};
+    state.pins = { parent: !!pins.parent, hayul: !!pins.hayul, hamin: !!pins.hamin };
+    var hasState = res.state && typeof res.state === 'object' && !Array.isArray(res.state);
+    var hasProfiles = hasState && res.state.profiles && typeof res.state.profiles === 'object' && !Array.isArray(res.state.profiles);
+    if (hasState) {
+      if (hasProfiles) {
+        // v2: profiles: { hayul, hamin } — 둘째 프로필이 없으면 빈 상태로 시작
+        state.P = {
+          hayul: res.state.profiles.hayul ? normalizeS(res.state.profiles.hayul) : normalizeS(res.state),
+          hamin: normalizeHaminS(res.state.profiles.hamin)
+        };
+      } else {
+        // v1 하위 호환: 기존 최상위 done·mv·wrong·score·self·req·el·eng·plan·sched 는 100% 하율 프로필로
+        state.P = { hayul: normalizeS(res.state), hamin: emptyHaminS() };
+      }
+      if (PROFILES.indexOf(state.profile) < 0) state.profile = 'hayul';
+      state.S = state.P[state.profile];
     } else {
-      state.S = seedFromLegacy(res);
+      state.P = { hayul: seedFromLegacy(res), hamin: emptyHaminS() };
+      state.S = state.P[state.profile] || state.P.hayul;
       try {
         await api('/api/data', { action: 'state_save', token: state.token, state: snapshotS() });
         setSaveState('saved');
       } catch (e) { /* 다음 저장 때 다시 시도된다 */ }
     }
+  }
+
+  /* 로그인·새로고침 직후: 기기에 저장된 마지막 프로필로 시작. 그 프로필에 PIN이 잠겨 있으면 내용을 그리지 않고 게이트를 띄운다. */
+  function initProfileAfterLoad() {
+    var saved = 'hayul';
+    try {
+      var sp = localStorage.getItem(PROFILE_KEY);
+      if (PROFILES.indexOf(sp) >= 0) saved = sp;
+    } catch (e) {}
+    state.profile = saved;
+    state.S = state.P[saved];
+    state.parentUnlocked = false;
+    state.parentPin = null;
+    state.parentError = '';
+    state.profileGate = state.pins[saved] ? { profile: saved, from: null, error: '' } : null;
+  }
+
+  function switchProfile(p) {
+    if (PROFILES.indexOf(p) < 0) return;
+    state.profile = p;
+    state.S = state.P[p];
+    state.profileGate = null;
+    state.kept = {};
+    try { localStorage.setItem(PROFILE_KEY, p); } catch (e) {}
+    draw();
+  }
+
+  /* 프로필 전환 요청: 대상 프로필에 PIN이 있고 지금 부모 탭을 연 상태가 아니면 PIN 게이트를 먼저 띄운다. */
+  function requestProfile(target) {
+    if (PROFILES.indexOf(target) < 0) return;
+    var parentPass = state.parentUnlocked && state.tab === '부모';
+    var locked = !!state.pins[target];
+    if (state.profileGate) {
+      if (state.profileGate.profile === target) return;
+      if (locked && !parentPass) {
+        state.profileGate = { profile: target, from: state.profileGate.from, error: '' };
+        draw();
+      } else {
+        switchProfile(target);
+      }
+      return;
+    }
+    if (target === state.profile) return;
+    if (locked && !parentPass) {
+      state.profileGate = { profile: target, from: state.profile, error: '' };
+      draw();
+      return;
+    }
+    switchProfile(target);
+  }
+
+  function cancelProfileGate() {
+    if (!state.profileGate) return;
+    state.profileGate = null;
+    draw();
   }
 
   async function refreshFromServer() {
@@ -1067,6 +1356,230 @@
       await loadData();
       draw();
     } catch (e) { /* 조용히 넘어간다 */ }
+  }
+
+  /* ---------- PIN 잠금 · 프로필 전환 · 계정 설정 ---------- */
+  function lockParent() {
+    state.parentUnlocked = false;
+    state.parentPin = null;
+    state.parentError = '';
+  }
+  function pinMsg(id, msg, okKind) {
+    var el = $(id);
+    if (!el) return;
+    el.innerHTML = msg ? '<div class="' + (okKind ? 'form-ok' : 'form-err') + '" role="' + (okKind ? 'status' : 'alert') + '">' + esc(msg) + '</div>' : '';
+  }
+  function pinErrorText(res) {
+    if (res.locked) return 'PIN을 5번 틀려서 5분 동안 잠겼어요. 잠시 후 다시 시도해 주세요.';
+    var m = 'PIN이 맞지 않아요.';
+    if (res.attempts_left != null) m += ' (' + res.attempts_left + '번 더 남았어요)';
+    return m;
+  }
+  function pinCodeText(res) {
+    if (res.code === 'bad_pin') return '4자리 숫자 PIN을 넣어 주세요.';
+    if (res.code === 'already_set') return '이미 부모 PIN이 설정돼 있어요. 현재 PIN으로 바꿔 주세요.';
+    if (res.code === 'not_set') return '아직 PIN이 설정되지 않았어요.';
+    if (res.code === 'unauthorized') return '로그인이 만료됐어요. 다시 로그인해 주세요.';
+    if (res.code === 'network') return '인터넷 연결을 확인하고 다시 시도해 주세요.';
+    return '잠시 후 다시 시도해 주세요.';
+  }
+
+  async function submitPinForm(form) {
+    if (state.pinBusy) return;
+    var mode = form.dataset.pinMode;
+    var errHolder = $('pin-error');
+    function err(msg) { if (errHolder) errHolder.innerHTML = '<div class="form-err" role="alert">' + esc(msg) + '</div>'; }
+    function val(id) { var el = $(id); return el ? String(el.value || '').replace(/\D/g, '').slice(0, 4) : ''; }
+
+    if (mode === 'parent-setup') {
+      var n1 = val('pin-new'), n2 = val('pin-new2');
+      if (!/^\d{4}$/.test(n1)) return err('4자리 숫자 PIN을 넣어 주세요.');
+      if (n1 !== n2) return err('PIN이 서로 달라요. 한 번 더 확인해 주세요.');
+      state.pinBusy = true;
+      try {
+        var r1 = await post('/api/data', { action: 'parent_pin_setup', token: state.token, pin: n1 });
+        if (r1.ok) {
+          state.pins.parent = true;
+          state.parentUnlocked = true;
+          state.parentPin = n1;
+          state.parentError = '';
+          draw();
+          toast('부모 PIN을 정했어요.');
+        } else if (r1.code === 'unauthorized') { sessionExpired(); }
+        else { state.pins.parent = true; err(pinCodeText(r1)); draw(); }
+      } finally { state.pinBusy = false; }
+      return;
+    }
+
+    if (mode === 'parent-verify') {
+      var pv = val('pin-input');
+      if (!/^\d{4}$/.test(pv)) return err('4자리 숫자 PIN을 넣어 주세요.');
+      state.pinBusy = true;
+      try {
+        var r2 = await post('/api/data', { action: 'parent_pin_verify', token: state.token, pin: pv });
+        if (r2.ok && r2.valid) {
+          state.parentUnlocked = true;
+          state.parentPin = pv;
+          state.parentError = '';
+          draw();
+        } else if (r2.code === 'unauthorized') { sessionExpired(); }
+        else if (r2.ok) { err(pinErrorText(r2)); }
+        else { err(pinCodeText(r2)); }
+      } finally { state.pinBusy = false; }
+      return;
+    }
+
+    if (mode === 'profile-verify') {
+      var g = state.profileGate;
+      if (!g) return;
+      var target = form.dataset.profile || g.profile;
+      var pv2 = val('pin-input');
+      if (!/^\d{4}$/.test(pv2)) return err('4자리 숫자 PIN을 넣어 주세요.');
+      state.pinBusy = true;
+      try {
+        var r3 = await post('/api/data', { action: 'child_pin_verify', token: state.token, profile: target, pin: pv2 });
+        if (r3.ok && r3.valid) {
+          g.error = '';
+          switchProfile(target);
+        } else if (r3.code === 'unauthorized') { sessionExpired(); }
+        else if (r3.code === 'not_set') { switchProfile(target); }
+        else if (r3.ok) { g.error = pinErrorText(r3); err(g.error); }
+        else { g.error = pinCodeText(r3); err(g.error); }
+      } finally { state.pinBusy = false; }
+      return;
+    }
+  }
+
+  async function changeParentPin() {
+    var cur = String(($('pp-cur') || {}).value || '').replace(/\D/g, '').slice(0, 4);
+    var n1 = String(($('pp-new') || {}).value || '').replace(/\D/g, '').slice(0, 4);
+    var n2 = String(($('pp-new2') || {}).value || '').replace(/\D/g, '').slice(0, 4);
+    if (!/^\d{4}$/.test(cur)) return pinMsg('pp-msg', '현재 부모 PIN 4자리를 넣어 주세요.');
+    if (!/^\d{4}$/.test(n1)) return pinMsg('pp-msg', '새 PIN은 4자리 숫자로 정해 주세요.');
+    if (n1 !== n2) return pinMsg('pp-msg', '새 PIN이 서로 달라요. 한 번 더 확인해 주세요.');
+    if (cur === n1) return pinMsg('pp-msg', '지금 쓰는 PIN과 다른 번호로 정해 주세요.');
+    var res = await post('/api/data', { action: 'parent_pin_change', token: state.token, currentPin: cur, newPin: n1 });
+    if (res.ok === false) {
+      if (res.code === 'unauthorized') { sessionExpired(); return; }
+      return pinMsg('pp-msg', pinCodeText(res));
+    }
+    if (res.valid) {
+      state.parentPin = n1;
+      ['pp-cur', 'pp-new', 'pp-new2'].forEach(function (id) { var el = $(id); if (el) el.value = ''; });
+      pinMsg('pp-msg', '부모 PIN을 바꿨어요.', true);
+      toast('부모 PIN을 바꿨어요.');
+    } else {
+      pinMsg('pp-msg', pinErrorText(res));
+    }
+  }
+
+  async function setChildPin(profile) {
+    var msgId = 'ch-' + profile + '-msg';
+    var n1 = String(($('ch-' + profile + '-1') || {}).value || '').replace(/\D/g, '').slice(0, 4);
+    var n2 = String(($('ch-' + profile + '-2') || {}).value || '').replace(/\D/g, '').slice(0, 4);
+    var lab = PROFILE_LABEL[profile] || '';
+    if (!/^\d{4}$/.test(n1)) return pinMsg(msgId, '4자리 숫자 PIN을 넣어 주세요.');
+    if (n1 !== n2) return pinMsg(msgId, 'PIN이 서로 달라요. 한 번 더 확인해 주세요.');
+    var res = await post('/api/data', { action: 'child_pin_set', token: state.token, profile: profile, pin: n1, parentPin: state.parentPin || '' });
+    if (res.ok === false) {
+      if (res.code === 'unauthorized') { sessionExpired(); return; }
+      return pinMsg(msgId, res.code === 'parent_not_set' ? '먼저 부모 PIN을 설정해 주세요.' : pinCodeText(res));
+    }
+    if (res.valid) {
+      var was = !!state.pins[profile];
+      state.pins[profile] = true;
+      draw();
+      toast(lab + ' 프로필 PIN을 ' + (was ? '바꿨어요.' : '정했어요.'));
+    } else {
+      pinMsg(msgId, res.locked ? pinErrorText(res) : '부모 PIN이 맞지 않아요. ' + (res.attempts_left != null ? '(' + res.attempts_left + '번 더 남았어요)' : ''));
+    }
+  }
+
+  async function removeChildPin(profile) {
+    var lab = PROFILE_LABEL[profile] || '';
+    var res = await post('/api/data', { action: 'child_pin_remove', token: state.token, profile: profile, parentPin: state.parentPin || '' });
+    closeModal();
+    if (res.ok === false) {
+      if (res.code === 'unauthorized') { sessionExpired(); return; }
+      toast(pinCodeText(res), 'err');
+      return;
+    }
+    if (res.valid) {
+      state.pins[profile] = false;
+      draw();
+      toast(lab + ' 프로필 PIN을 해제했어요.');
+    } else {
+      toast(res.locked ? pinErrorText(res) : '부모 PIN이 맞지 않아요.', 'err');
+    }
+  }
+
+  async function changePassword() {
+    var cur = ($('pw-cur') || {}).value || '';
+    var n1 = ($('pw-new') || {}).value || '';
+    var n2 = ($('pw-new2') || {}).value || '';
+    if (!cur) return pinMsg('pw-msg', '현재 비밀번호를 넣어 주세요.');
+    if (String(n1).length < 4) return pinMsg('pw-msg', '새 비밀번호는 4자 이상으로 정해 주세요.');
+    if (n1 !== n2) return pinMsg('pw-msg', '새 비밀번호가 서로 달라요. 한 번 더 확인해 주세요.');
+    var res = await post('/api/auth', { action: 'change_password', token: state.token, oldPassword: cur, newPassword: n1 });
+    if (res.ok) {
+      ['pw-cur', 'pw-new', 'pw-new2'].forEach(function (id) { var el = $(id); if (el) el.value = ''; });
+      pinMsg('pw-msg', '가족 계정 비밀번호를 바꿨어요. 다음 로그인부터 새 비밀번호를 써 주세요.', true);
+      toast('가족 계정 비밀번호를 바꿨어요.');
+    } else if (res.code === 'unauthorized') {
+      sessionExpired();
+    } else if (res.code === 'wrong_password') {
+      pinMsg('pw-msg', '현재 비밀번호가 맞지 않아요.');
+    } else if (res.code === 'bad_password') {
+      pinMsg('pw-msg', '새 비밀번호는 4~100자로 정해 주세요.');
+    } else if (res.code === 'network') {
+      pinMsg('pw-msg', '인터넷 연결을 확인하고 다시 시도해 주세요.');
+    } else {
+      pinMsg('pw-msg', '변경하지 못했어요. 잠시 후 다시 시도해 주세요.');
+    }
+  }
+
+  /* ---------- 하민 프로필: 직접 추가하는 오늘 할 일 · 과목별 계획 ---------- */
+  function addTodo() {
+    var inp = $('todo-text');
+    var t = inp ? String(inp.value || '').trim() : '';
+    if (!t) { toast('할 일을 적어 주세요.', 'err'); if (inp) inp.focus(); return; }
+    if (!Array.isArray(state.S.todo)) state.S.todo = [];
+    state.S.todo.push({ i: 't' + Date.now().toString(36) + Math.floor(Math.random() * 900 + 100), d: state.sel, t: t.slice(0, 80) });
+    redrawPersist();
+    toast('할 일을 추가했어요.');
+  }
+  function deleteTodo(id) {
+    var m = /\|td([a-zA-Z0-9_-]+)$/.exec(String(id || ''));
+    if (!m) return;
+    var tid = m[1];
+    state.S.todo = (state.S.todo || []).filter(function (it) { return it.i !== tid; });
+    delete state.S.done[id];
+    delete state.S.mv[id];
+    delete state.S.req[id];
+    redrawPersist();
+    toast('할 일을 지웠어요.');
+  }
+  function addHsubj() {
+    var inp = $('hsubj-text');
+    var t = inp ? String(inp.value || '').trim() : '';
+    if (!t) { toast('교재나 분량을 적어 주세요.', 'err'); if (inp) inp.focus(); return; }
+    if (!state.S.subj || typeof state.S.subj !== 'object') state.S.subj = {};
+    var key = state.subj || '수학';
+    if (!Array.isArray(state.S.subj[key])) state.S.subj[key] = [];
+    state.S.subj[key].push({ i: 'h' + Date.now().toString(36) + Math.floor(Math.random() * 900 + 100), t: t.slice(0, 120) });
+    redrawPersist();
+    toast('계획을 넣었어요.');
+  }
+  function deleteHsubj(id) {
+    var m = /^hsubj\|([a-zA-Z0-9_-]+)$/.exec(String(id || ''));
+    if (!m) return;
+    var key = state.subj || '수학';
+    if (state.S.subj && Array.isArray(state.S.subj[key])) {
+      state.S.subj[key] = state.S.subj[key].filter(function (x) { return x.i !== m[1]; });
+    }
+    delete state.S.done[id];
+    redrawPersist();
+    toast('계획을 지웠어요.');
   }
 
   /* ---------- 동작 ---------- */
@@ -1438,6 +1951,7 @@
       state.sdDraft = null;
       setSchedUI();
       setSaveState('saved');
+      initProfileAfterLoad();
       draw();
     } catch (err) {
       clearSession();
@@ -1482,10 +1996,21 @@
       if (m.kind === 'wrong-del') { deleteWrong(m.id); return; }
       if (m.kind === 'audio-del') { deleteAudio(m.dayId); return; }
       if (m.kind === 'sched-del') { deleteSched(m.id); return; }
+      if (m.kind === 'child-pin-remove') { removeChildPin(m.profile); return; }
       closeModal(); return;
     }
+    if (d.act === 'profile-gate-cancel') { cancelProfileGate(); return; }
 
     if (!state.token) return;
+
+    if (b.classList.contains('profile-btn') && d.profile) { requestProfile(d.profile); return; }
+    if (d.act === 'child-pin-remove' && d.cp) {
+      var cpLab = PROFILE_LABEL[d.cp] || '';
+      openConfirm({ title: cpLab + ' 프로필 PIN을 해제할까요?', body: '해제하면 ' + cpLab + ' 프로필을 PIN 없이 바로 열 수 있어요.', confirmLabel: '해제', kind: 'child-pin-remove', profile: d.cp });
+      return;
+    }
+    if (d.tdel !== undefined) { deleteTodo(d.tdel); return; }
+    if (d.hsubjDel !== undefined) { deleteHsubj(d.hsubjDel); return; }
 
     if (d.sdAdd !== undefined) {
       syncSchedDraft();
@@ -1562,7 +2087,15 @@
       return;
     }
     if (d.s) { state.subj = d.s; draw(); return; }
-    if (d.tab) { state.tab = d.tab; state.kept = {}; state.sel = todayKST(); state.month = state.sel.slice(0, 7); draw(); return; }
+    if (d.tab) {
+      if (state.tab === '부모' && d.tab !== '부모') lockParent();
+      state.tab = d.tab;
+      state.kept = {};
+      state.sel = todayKST();
+      state.month = state.sel.slice(0, 7);
+      draw();
+      return;
+    }
     if (d.do) { toggleDone(d.do); return; }
     if (d.day) { state.sel = d.day; state.month = state.sel.slice(0, 7); draw(); return; }
     if (d.mo) { shiftPeriod(Number(d.mo)); return; }
@@ -1605,6 +2138,11 @@
   document.addEventListener('input', function (e) {
     var t = e.target;
     if (t && t.closest && t.closest('#sd-form')) { syncSchedDraft(); return; }
+    if (t && t.matches && t.matches('input[data-pin]')) {
+      var pv = String(t.value || '').replace(/\D/g, '').slice(0, 4);
+      if (pv !== t.value) t.value = pv;
+      return;
+    }
     if (!t || t.id !== 'wm') return;
     state.lastMutationAt = 0;
   });
@@ -1625,6 +2163,15 @@
     if (sdForm) { e.preventDefault(); saveSchedForm(); return; }
     var loginForm = e.target.closest && e.target.closest('#login-form');
     if (loginForm) { e.preventDefault(); submitLogin(loginForm); return; }
+    if (!state.token) return;
+    var pinForm = e.target.closest && e.target.closest('#pin-form');
+    if (pinForm) { e.preventDefault(); submitPinForm(pinForm); return; }
+    if (e.target.closest && e.target.closest('#todo-add-form')) { e.preventDefault(); addTodo(); return; }
+    if (e.target.closest && e.target.closest('#hsubj-add-form')) { e.preventDefault(); addHsubj(); return; }
+    if (e.target.closest && e.target.closest('#pin-parent-change-form')) { e.preventDefault(); changeParentPin(); return; }
+    if (e.target.closest && e.target.closest('#pw-change-form')) { e.preventDefault(); changePassword(); return; }
+    var childForm = e.target.closest && e.target.closest('[data-child-form]');
+    if (childForm) { e.preventDefault(); setChildPin(childForm.dataset.childForm); return; }
   });
 
   document.addEventListener('visibilitychange', function () {
@@ -1669,6 +2216,7 @@
           state.username = me.username || state.username;
           await loadData();
           setSaveState('saved');
+          initProfileAfterLoad();
           draw();
           return;
         } catch (err) { /* 아래에서 로그인 화면 */ }

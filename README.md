@@ -1,7 +1,11 @@
-# 오늘의 공부 — 하율 초졸 검정고시 학습계획
+# 투플 (Today Plan) — 가족 학습 플래너
 
-2028년 4월 **초졸 검정고시**를 준비하는 하율의 학습 플래너입니다.
-2026-12-24 사용자가 첨부한 시안 『오늘의 공부』를 그대로 옮겨 전면 개편했습니다 — **연하늘 배경 `#e9f1f7` · 흰 카드 · 딥네이비 잉크 `#1d3150` · 리프 그린 `#2f7d5b` · 썬 옐로우 `#ffe27a` · 레이트 코랄 `#b4472f`**, 제목 `Jua` + 본문 `Gowun Dodum`(둘 다 자체 호스팅), 다크 모드(`prefers-color-scheme: dark`) 지원.
+2026-12-24 앱 이름을 **『투플』(Today Plan)** 로 바꾸고, 가족 계정 안에 **아이 프로필(`하율` / `하민`) 전환 · `부모` 탭 4자리 PIN 잠금(+ 아이 프로필별 선택 PIN) · 가족 계정 비밀번호 변경**을 더했습니다(v6). 로그인 화면·상단 헤더에서 특정 아이 이름·검정고시 문구를 걷어내 다른 가족도 쓸 수 있는 범용 플래너로 정리했습니다.
+
+- 로고 표기: 윗줄 `Today Plan`(작은 영문) · 아랫줄 `투 플`(큰 Jua 타이틀, 가운데 정렬)
+- 기존 `maeumjaram` 계정의 하율 검정고시 학습계획 데이터(`hy_planner_state` 평면 state, `hy_unit_progress` 등)는 **하율 프로필로 100% 그대로** 이어집니다.
+
+처음(2026-12-24)에는 시안 『오늘의 공부』를 그대로 옮겨 개편했습니다 — **연하늘 배경 `#e9f1f7` · 흰 카드 · 딥네이비 잉크 `#1d3150` · 리프 그린 `#2f7d5b` · 썬 옐로우 `#ffe27a` · 레이트 코랄 `#b4472f`**, 제목 `Jua` + 본문 `Gowun Dodum`(둘 다 자체 호스팅), 다크 모드(`prefers-color-scheme: dark`) 지원.
 
 2026-12-24 저녁(v4)에는 **오른쪽 가장자리 펼침 탭(핸들)**을 달아, 누르면 오른쪽에서 열리는 **`학원 일정` 드로어**에서 학원·운동 같은 외부 스케줄을 추가·수정·삭제하고 오늘/요일별로 볼 수 있게 했습니다. 기존 `오늘 할 일`·달력·할 일 로직(`base`·`tasks`·`full`)과는 완전히 분리되어 있습니다.
 
@@ -19,8 +23,8 @@
 | **오늘** | `주간 보기`/`월간 보기` 전환 달력(월간은 일~토 머리 + 1일 앞 빈칸 정렬). 완료한 날은 `✅`, 오늘 이전 미완료가 있으면 **빨간 점**. 선택 날짜의 할 일을 체크(완료 시 취소선·`on`), 영어 집중듣기·MTH 일정 줄에는 **`▶ 듣기`**, 자동 생성 일정에는 **`일정 조정`** 요청 버튼(누르면 `조정 요청함 ✓`). 오늘(`sel == T`)이면 **최근 14일 `밀린 것`** 섹션에 지난 미완료 할 일을 날짜와 함께 따로 모아 보여 줍니다. 하단에 `※ 2028년 출제 계획 확정 시 2015·2022 개정 단원·교재 재확인` 작은 메모 |
 | **과목** | 상단 `영어 / 수학 / 국어 / 과학 / 사회` 선택. **영어**는 하위 탭 `원서 / 단어 / 문법 / 독해 / 미국교과서` — `원서`는 `Nate the Great`(8권)·`Magic Tree House`(1~3권 기본 + 4~40권 날짜 지정) 시리즈별 **`[완독]`** 체크, 권별 **MP3 올리기·파일 바꾸기·삭제·▶ 듣기**, 날짜를 고르고 `저장`을 누르면 달력(`mv`·`plan`)에 반영. `단어/문법/독해/미국교과서`는 교재·분량을 적고 `넣기` → 완료 체크. **수학·국어·과학·사회**는 `1~6단계` select 드롭다운, `★ 핵심 단원 (수학은 금요일에 심화 문제가 더해져요)`, 단원 완료 체크 + 자가평가(`잘함/보통/어려움`) + 단원평가 점수(0~100, 수학 1~5단계는 그 단원의 **토요일 날짜**에 저장) |
 | **오답** | 과목(`수학/국어/과학/사회/영어` + 선택과목), 이유(`개념/계산 실수/문제를 잘못 읽음`), 교재 쪽수·문제 번호를 적고 `오답 넣기` → 목록에 최신순 표시(**`지우기`** 가능). 넣은 지 **3일·7일 뒤** `오늘 할 일`에 `오답 복습: <과목> <내용>` 자동 노출 |
-| **부모** | 상단 **일정 조정 요청 카드**(`새 날짜` 선택 → `옮기기` / `그대로 하기`), 월간 달력 + 선택 날짜의 할 일마다 `다른 날로 옮기기`·`옮기기`·`원래 날짜로` 되돌리기, **토요일 `단원평가 점수`**(80점 미만이면 월요일에 오답 풀이가 생겨요), `선택과목` 드롭다운(`도덕/체육/음악/미술/실과`). `부모` 탭 버튼에는 요청이 있으면 **빨간 점 + 개수** |
-| 상단 바 | 가족 아이디(👤) · `저장 중…/저장됨/저장 실패` 칩 · `로그아웃` (로그인 전엔 로그인 화면만) |
+| 상단 바 | 로고(`Today Plan` / `투 플`) · 가족 아이디(👤) · `저장 중…/저장됨/저장 실패` 칩 · `로그아웃` (로그인 전엔 로그인 화면만). 그 아래 **프로필 전환 바 `하율` / `하민`**(PIN이 설정된 프로필은 🔒 표시) |
+| **부모** | 부모 4자리 PIN 잠금(처음엔 설정, 이후 탭에 들어갈 때마다 입력 · 다른 탭으로 나가거나 새로고침·로그아웃하면 자동 잠금 · 5번 틀리면 5분 잠금). 잠금을 풀면 기존 부모 기능(일정 조정 요청·월간 달력·옮기기·토요일 단원평가 점수·선택과목)과 함께 **`PIN 관리`(부모 PIN 변경 · 하율/하민 프로필 PIN 설정/변경/해제)**, **`가족 계정 비밀번호 변경`**이 보입니다 |
 | **오른쪽 펼침 탭(🧷 일정)** | 로그인 후 화면 오른쪽 가장자리 세로 중앙쯤에 붙는 리프 그린 손잡이(`◀` + 세로 `일정`, 로그인 화면에서는 숨김). 누르면 `학원 일정` 드로어가 오른쪽에서 슬라이드로 열리고, 핸들은 드로어 왼쪽 바깥의 `▶ 닫기` 탭으로 이동합니다. 닫힘: `✕` · `Escape` · 핸들 재클릭 · 어두운 백드롭 클릭. 좁은 화면에서는 본문 오른쪽 여백을 54px 둬서 핸들이 본문·버튼을 가리지 않고, 하단 탭바·오디오 바와도 겹치지 않습니다(세로 45% 위치). |
 
 ### 학원 일정 드로어 (v4 · `S.sched`)
@@ -51,31 +55,45 @@
 | 이름 | 역할 |
 | --- | --- |
 | `hy_families` / `hy_sessions` | 가족 계정 · 세션(기존) |
-| **`hy_planner_state`** | **가족 단위 플래너 상태 S (jsonb, 1행)** — v3 신규 |
+| **`hy_planner_state`** | **가족 단위 플래너 상태 S (jsonb, 1행)** — v3 신규, v6부터 `profiles: { hayul, hamin }` + 최상위 키는 하율 미러 |
+| **`hy_family_pins`** | **가족 PIN 해시 (v6)** — 부모·하율·하민 PIN 각각 pgcrypto bcrypt 해시(`crypt(pin, gen_salt('bf', 10))`)만 저장, 대상별 실패 횟수·5분 잠금 시각. 평문 PIN 미저장 |
 | `hy_unit_progress` / `hy_ssen_progress` / `hy_wrong_notes` / `hy_english_progress` / `hy_english_audio` | 기존 진행·오답·영어 체크·MP3 메타(원본 보존, 첫 로그인 이관 원본) |
 | 버킷 `hy-english-audio` | 비공개 MP3 저장소(50MB) |
-| RPC | `hy_auth_*`, `hy_load`(state 포함), **`hy_state_save`**, 기존 `hy_unit_save`·`hy_ssen_save`·`hy_wrong_*`·`hy_eng_save`·`hy_audio_*` |
+| RPC | `hy_auth_*`, `hy_load`(state·pins 포함), `hy_state_save`, **`hy_pin_status`·`hy_pin_try`·`hy_parent_pin_setup`·`hy_parent_pin_verify`·`hy_parent_pin_change`·`hy_child_pin_verify`·`hy_child_pin_set`·`hy_child_pin_remove`·`hy_change_password`**(v6), 기존 `hy_unit_save`·`hy_ssen_save`·`hy_wrong_*`·`hy_eng_save`·`hy_audio_*` |
 
 - v3 마이그레이션: `supabase/hy-migration-v3-study-planner.sql`(여러 번 실행해도 안전) — `hy_planner_state` 생성·RLS·`service_role` 권한, `hy_state_save(text, jsonb)`(객체·크기 500KB 제한), `hy_load`에 `state` 필드 추가(시그니처 동일). `supabase/hy-schema.sql`도 갱신했습니다.
+- v6 마이그레이션: `supabase/hy-migration-v6-profiles-pin-pw.sql`(여러 번 실행해도 안전) — `hy_family_pins` 생성·RLS(`service_role`만). PIN 함수는 모두 `security definer` + 세션 토큰 검증, `anon`·`authenticated` 권한 0. `hy_load`에 `pins`(불리언 3개 — 해시 미노출) 추가. 아이 PIN 설정·해제는 서버에서 부모 PIN을 한 번 더 확인합니다. 두 아이 프로필은 `hy_planner_state.state.profiles`에 따로 저장하므로 DB 스키마 변경은 없습니다. `supabase/hy-schema.sql`도 갱신했습니다.
 - `studies`·`profiles` 등 다른 앱 객체는 건드리지 않습니다.
 
 ## 폴더 구성
 
 ```
-index.html                 앱 껍데기(로그인 화면·상단 바·플레이어 바·탭바·토스트·파일 입력)
-manifest.json              PWA 앱 정보(연하늘 테마)
-assets/app.js              앱 본체 (시안 엔진·렌더·저장·MP3 플레이어·로그인)
+index.html                 앱 껍데기(로그인 화면·상단 바·프로필 바·플레이어 바·탭바·토스트·파일 입력)
+manifest.json              PWA 앱 정보(투플 · 연하늘 테마)
+assets/app.js              앱 본체 (시안 엔진·프로필·PIN 잠금·렌더·저장·MP3 플레이어·로그인)
 assets/curriculum.js       교육과정 데이터(수학·국어·과학·사회 6단계 단원, 쎈 연산, 영어 15일)
-assets/styles.css          『오늘의 공부』 디자인(색·다크모드·달력·탭바·플레이어·로그인)
+assets/styles.css          『투플』 디자인(색·다크모드·달력·프로필 바·PIN 잠금·탭바·플레이어·로그인)
 assets/fonts/fonts.css     Jua · Gowun Dodum self-hosted @font-face (gf/ woff2 182개)
 api/_lib.js                서버리스 공용(Supabase RPC·Storage 서명)
-api/auth.js                가입·로그인·로그아웃·세션 확인
-api/data.js                load / state_save (+ 기존 세부 저장 액션)
+api/auth.js                가입·로그인·로그아웃·세션 확인 · 비밀번호 변경(change_password)
+api/data.js                load / state_save / PIN 액션 (+ 기존 세부 저장 액션)
 api/audio.js               MP3 서명 URL·서명 업로드·교체·삭제
-supabase/hy-schema.sql     전체 스키마(v3 포함)
+supabase/hy-schema.sql     전체 스키마(v6 포함)
 supabase/hy-migration-v3-study-planner.sql  v3 마이그레이션
-screenshots/               대표 스크린샷(v3-*.png, v4-*.png)
+supabase/hy-migration-v6-profiles-pin-pw.sql  v6 마이그레이션
+screenshots/               대표 스크린샷(v3-*.png, v4-*.png, v5-*.png, v6-*.png)
 ```
+
+## v6 기능 (2026-12-24) — 투플 · 프로필 · PIN 잠금 · 비밀번호 변경
+
+- **이름·로고**: `오늘의 공부` → **`투플`(Today Plan)**. 로그인 화면·상단 헤더 로고는 윗줄 `Today Plan`(작게) · 아랫줄 `투 플`(크게, Jua, 가운데 정렬). `<title>` `투 플 · Today Plan`, PWA `name` `투데이 플랜 (투플)` · `short_name` `투플`. 로그인 화면의 `하율 초졸 검정고시 학습계획 · 최종 목표 …` 문구와 헤더 부제 `하율 검정고시`를 제거했습니다.
+- **아이 프로필 전환 (`하율` / `하민`)**: 상단 바 아래 프로필 바. 마지막으로 고른 프로필은 기기별 `localStorage(hy.profile.v1)`에 기억합니다.
+  - **하율**: 기존 데이터(`done·mv·wrong·score·self·req·el·eng·plan·sched`)를 그대로 사용. 기존 평면 state(v1)는 읽을 때 자동으로 `profiles.hayul`로 취급하고, 저장부터는 `{ v: 2, profiles: { hayul, hamin }, 최상위 키 = hayul 미러 }` 형식으로 저장합니다(구버전 클라이언트도 하율 데이터는 그대로 읽음).
+  - **하민**: 독립된 빈 상태로 시작. `오늘` 탭에 **할 일 직접 추가 입력칸**(고른 날짜에 추가 · 체크 · `일정 조정` · ✕ 지우기), `과목` 탭은 하율 교육과정과 섞이지 않는 **과목별 교재·분량 직접 넣기 체크리스트**, `오답`·`부모`(일정 옮기기)·오른쪽 `학원 일정` 드로어 모두 하민 데이터만 따로 저장(`S.todo`, `S.subj`).
+- **부모 탭 PIN (필수)**: 처음 부모 탭을 누르면 4자리 PIN 설정(숫자 4자리 + 확인). 이후 부모 탭을 열 때마다 PIN 입력, 다른 탭으로 나가거나 새로고침·로그아웃하면 자동 잠금. 부모 탭 안 `PIN 관리`에서 **부모 PIN 변경**(현재 PIN → 새 PIN + 확인), **하율/하민 프로필 PIN 설정·변경·해제**.
+- **아이 프로필 PIN (선택)**: PIN이 설정된 프로필로 전환할 때(또는 로그인 직후 그 프로필이 마지막이면) 4자리 PIN 게이트. 게이트 중에는 하단 탭·본문·일정 핸들을 숨겨 데이터를 보여 주지 않습니다. 부모 탭 PIN을 푼 상태에서의 전환은 PIN 없이 바로. 부모가 해제하면 곧바로 열립니다.
+- **보안**: PIN은 평문 저장 없이 Supabase `hy_family_pins`에 pgcrypto bcrypt 해시(`crypt(pin, gen_salt('bf', 10))`)로만 저장. 검증은 `service_role` 전용 `security definer` RPC. 대상별 5회 연속 실패 시 5분 잠금. 아이 PIN 설정·해제 RPC는 부모 PIN을 서버에서 한 번 더 확인합니다. `hy_load`·`hy_pin_status`는 설정 여부(불리언)만 내보냅니다.
+- **가족 계정 비밀번호 변경**: 부모 탭(PIN 해제 후)에서 현재 비밀번호 + 새 비밀번호(4자 이상) + 확인. 서버 `/api/auth` `change_password` → `hy_change_password`가 `crypt(old, password_hash)`로 확인 후 새 bcrypt 해시로 교체하고, 다른 기기 세션은 로그아웃(현재 기기 세션은 유지).
 
 ## 홈 화면에 추가하기
 

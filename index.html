@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>오늘의 공부 · 하율 초졸 검정고시</title>
-<meta name="description" content="2028년 4월 초졸 검정고시를 준비하는 하율의 『오늘의 공부』 — 오늘 할 일 체크, 주간·월간 달력, 과목별 진도, 오답 복습, 부모용 일정 조정·단원평가 점수, 오른쪽 펼침 탭 학원 일정">
+<title>투 플 · Today Plan</title>
+<meta name="description" content="가족 학습 플래너 『투플(Today Plan)』 — 아이 프로필 전환, 오늘 할 일 체크, 주간·월간 달력, 과목별 진도, 오답 복습, 부모용 일정 조정·PIN 잠금, 학원 일정">
 <meta name="theme-color" content="#e9f1f7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#142033" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="오늘의 공부">
+<meta name="apple-mobile-web-app-title" content="투플">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
 <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
@@ -24,9 +24,9 @@
 
 <div id="app" class="app" hidden>
   <header class="topbar" id="topbar">
-    <div class="brand">
-      <span class="brand-title">오늘의 공부</span>
-      <span class="brand-sub">하율 검정고시</span>
+    <div class="brand" aria-label="투 플 · Today Plan">
+      <span class="brand-en">Today Plan</span>
+      <span class="brand-title">투 플</span>
     </div>
     <div class="topbar-right">
       <span id="save-chip" class="save-chip" data-state="idle" aria-live="polite">저장됨</span>
@@ -34,6 +34,7 @@
       <button id="logout-btn" class="btn ghost small" type="button" data-act="logout">로그아웃</button>
     </div>
   </header>
+  <div id="profile-bar" class="profile-bar" role="group" aria-label="아이 프로필"></div>
   <main id="m" aria-live="polite"></main>
 
   <!-- 하단 고정 오디오 플레이어 바 (탭바 바로 위) -->
@@ -56,7 +57,7 @@
     <div class="sd-head">
       <div>
         <h2 class="sd-title">학원 일정</h2>
-        <small>오늘 할 일과 따로 관리해요</small>
+        <small>오늘 할 일과 따로 관리해요 · <span id="sd-prof"></span> 프로필</small>
       </div>
       <button id="sd-close" class="sd-close" type="button" data-sd="close" aria-label="일정 닫기">✕</button>
     </div>

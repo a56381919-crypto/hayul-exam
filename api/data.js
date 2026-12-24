@@ -76,6 +76,37 @@ module.exports = L.handle(async function (body) {
     });
   }
 
+  if (action === 'pin_status') {
+    return await L.rpc('hy_pin_status', { p_token: token });
+  }
+  if (action === 'parent_pin_setup') {
+    return await L.rpc('hy_parent_pin_setup', { p_token: token, p_pin: L.str(body.pin).slice(0, 10) });
+  }
+  if (action === 'parent_pin_verify') {
+    return await L.rpc('hy_parent_pin_verify', { p_token: token, p_pin: L.str(body.pin).slice(0, 10) });
+  }
+  if (action === 'parent_pin_change') {
+    return await L.rpc('hy_parent_pin_change', {
+      p_token: token, p_current: L.str(body.currentPin).slice(0, 10), p_new: L.str(body.newPin).slice(0, 10)
+    });
+  }
+  if (action === 'child_pin_set') {
+    return await L.rpc('hy_child_pin_set', {
+      p_token: token, p_profile: L.str(body.profile).slice(0, 20), p_pin: L.str(body.pin).slice(0, 10),
+      p_parent_pin: L.str(body.parentPin).slice(0, 10)
+    });
+  }
+  if (action === 'child_pin_verify') {
+    return await L.rpc('hy_child_pin_verify', {
+      p_token: token, p_profile: L.str(body.profile).slice(0, 20), p_pin: L.str(body.pin).slice(0, 10)
+    });
+  }
+  if (action === 'child_pin_remove') {
+    return await L.rpc('hy_child_pin_remove', {
+      p_token: token, p_profile: L.str(body.profile).slice(0, 20), p_parent_pin: L.str(body.parentPin).slice(0, 10)
+    });
+  }
+
   if (action === 'eng') {
     return await L.rpc('hy_eng_save', {
       p_token: token,

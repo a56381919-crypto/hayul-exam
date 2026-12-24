@@ -88,10 +88,25 @@ create table if not exists public.hy_english_audio (
   primary key (family_id, day_id)
 );
 
--- 7-b. 가족 단위 플래너 상태 (『오늘의 공부』 시안의 S 객체, JSONB) -------
+-- 7-b. 가족 단위 플래너 상태 (『투플』 S 객체, JSONB — v6부터 profiles: { hayul, hamin } 포함) --
 create table if not exists public.hy_planner_state (
   family_id uuid primary key references public.hy_families(id) on delete cascade,
   state jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+
+-- 7-c. 가족 PIN 해시 (v6 · 평문 저장 금지, pgcrypto bcrypt 해시만) -----------
+create table if not exists public.hy_family_pins (
+  family_id uuid primary key references public.hy_families(id) on delete cascade,
+  parent_pin_hash text,
+  hayul_pin_hash text,
+  hamin_pin_hash text,
+  parent_fails int not null default 0,
+  hayul_fails int not null default 0,
+  hamin_fails int not null default 0,
+  parent_locked_until timestamptz,
+  hayul_locked_until timestamptz,
+  hamin_locked_until timestamptz,
   updated_at timestamptz not null default now()
 );
 
@@ -104,6 +119,7 @@ alter table public.hy_wrong_notes enable row level security;
 alter table public.hy_english_progress enable row level security;
 alter table public.hy_english_audio enable row level security;
 alter table public.hy_planner_state enable row level security;
+alter table public.hy_family_pins enable row level security;
 
 revoke all on public.hy_families from anon, authenticated;
 revoke all on public.hy_sessions from anon, authenticated;
@@ -113,6 +129,7 @@ revoke all on public.hy_wrong_notes from anon, authenticated;
 revoke all on public.hy_english_progress from anon, authenticated;
 revoke all on public.hy_english_audio from anon, authenticated;
 revoke all on public.hy_planner_state from anon, authenticated;
+revoke all on public.hy_family_pins from anon, authenticated;
 
 -- service_role(Vercel 서버리스 함수)만 테이블을 읽고 쓴다
 grant usage on schema public to service_role;
@@ -124,6 +141,7 @@ grant all on public.hy_wrong_notes to service_role;
 grant all on public.hy_english_progress to service_role;
 grant all on public.hy_english_audio to service_role;
 grant all on public.hy_planner_state to service_role;
+grant all on public.hy_family_pins to service_role;
 
 -- 9. 내부 도우미: 세션 토큰 → 가족 id (없거나 만료면 null) --------------------
 create or replace function public.hy_auth_family(p_token text)
@@ -246,9 +264,11 @@ as $$
 declare
   v_fid uuid := public.hy_auth_family(p_token);
   v_name text;
+  v_pins public.hy_family_pins;
 begin
   if v_fid is null then return jsonb_build_object('ok', false, 'code', 'unauthorized'); end if;
   select username into v_name from public.hy_families where id = v_fid;
+  select * into v_pins from public.hy_family_pins where family_id = v_fid;
   return jsonb_build_object(
     'ok', true,
     'username', v_name,
@@ -276,8 +296,268 @@ begin
       select jsonb_agg(jsonb_build_object(
         'day_id', day_id, 'file_name', file_name, 'file_size', file_size, 'mime', mime, 'updated_at', updated_at))
       from public.hy_english_audio where family_id = v_fid), '[]'::jsonb),
-    'state', (select state from public.hy_planner_state where family_id = v_fid)
+    'state', (select state from public.hy_planner_state where family_id = v_fid),
+    'pins', jsonb_build_object(
+      'parent', v_pins.parent_pin_hash is not null,
+      'hayul', v_pins.hayul_pin_hash is not null,
+      'hamin', v_pins.hamin_pin_hash is not null
+    )
   );
+end $$;
+
+-- 11-a2. PIN 잠금 (v6) · 가족 계정 비밀번호 변경 ------------------------------
+-- PIN 상태 (해시는 내보내지 않고 '설정됨' 여부만)
+create or replace function public.hy_pin_status(p_token text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  v_fid uuid := public.hy_auth_family(p_token);
+  v_row public.hy_family_pins;
+begin
+  if v_fid is null then return jsonb_build_object('ok', false, 'code', 'unauthorized'); end if;
+  select * into v_row from public.hy_family_pins where family_id = v_fid;
+  return jsonb_build_object('ok', true,
+    'parent', v_row.parent_pin_hash is not null,
+    'hayul', v_row.hayul_pin_hash is not null,
+    'hamin', v_row.hamin_pin_hash is not null);
+end $$;
+
+-- 내부: PIN 하나를 확인하고 실패 횟수·잠금(5번 → 5분)을 기록한다
+create or replace function public.hy_pin_try(p_fid uuid, p_target text, p_pin text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  v_row public.hy_family_pins;
+  v_hash text;
+  v_fails int;
+  v_locked timestamptz;
+  v_ok boolean;
+begin
+  select * into v_row from public.hy_family_pins where family_id = p_fid for update;
+  if v_row.family_id is null then
+    return jsonb_build_object('valid', false, 'locked', false, 'not_set', true);
+  end if;
+  if p_target = 'parent' then
+    v_hash := v_row.parent_pin_hash; v_fails := v_row.parent_fails; v_locked := v_row.parent_locked_until;
+  elsif p_target = 'hayul' then
+    v_hash := v_row.hayul_pin_hash; v_fails := v_row.hayul_fails; v_locked := v_row.hayul_locked_until;
+  elsif p_target = 'hamin' then
+    v_hash := v_row.hamin_pin_hash; v_fails := v_row.hamin_fails; v_locked := v_row.hamin_locked_until;
+  else
+    return jsonb_build_object('valid', false, 'locked', false, 'bad_target', true);
+  end if;
+  if v_hash is null then
+    return jsonb_build_object('valid', false, 'locked', false, 'not_set', true);
+  end if;
+  if v_locked is not null and v_locked > now() then
+    return jsonb_build_object('valid', false, 'locked', true);
+  end if;
+  v_ok := extensions.crypt(coalesce(p_pin, ''), v_hash) = v_hash;
+  if v_ok then
+    if p_target = 'parent' then
+      update public.hy_family_pins set parent_fails = 0, parent_locked_until = null, updated_at = now() where family_id = p_fid;
+    elsif p_target = 'hayul' then
+      update public.hy_family_pins set hayul_fails = 0, hayul_locked_until = null, updated_at = now() where family_id = p_fid;
+    else
+      update public.hy_family_pins set hamin_fails = 0, hamin_locked_until = null, updated_at = now() where family_id = p_fid;
+    end if;
+    return jsonb_build_object('valid', true, 'locked', false);
+  end if;
+  v_fails := v_fails + 1;
+  if v_fails >= 5 then
+    if p_target = 'parent' then
+      update public.hy_family_pins set parent_fails = 0, parent_locked_until = now() + interval '5 minutes', updated_at = now() where family_id = p_fid;
+    elsif p_target = 'hayul' then
+      update public.hy_family_pins set hayul_fails = 0, hayul_locked_until = now() + interval '5 minutes', updated_at = now() where family_id = p_fid;
+    else
+      update public.hy_family_pins set hamin_fails = 0, hamin_locked_until = now() + interval '5 minutes', updated_at = now() where family_id = p_fid;
+    end if;
+    return jsonb_build_object('valid', false, 'locked', true, 'attempts_left', 0);
+  end if;
+  if p_target = 'parent' then
+    update public.hy_family_pins set parent_fails = v_fails, updated_at = now() where family_id = p_fid;
+  elsif p_target = 'hayul' then
+    update public.hy_family_pins set hayul_fails = v_fails, updated_at = now() where family_id = p_fid;
+  else
+    update public.hy_family_pins set hamin_fails = v_fails, updated_at = now() where family_id = p_fid;
+  end if;
+  return jsonb_build_object('valid', false, 'locked', false, 'attempts_left', 5 - v_fails);
+end $$;
+
+create or replace function public.hy_parent_pin_setup(p_token text, p_pin text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  v_fid uuid := public.hy_auth_family(p_token);
+  v_row public.hy_family_pins;
+begin
+  if v_fid is null then return jsonb_build_object('ok', false, 'code', 'unauthorized'); end if;
+  if p_pin is null or p_pin !~ '^[0-9]{4}$' then return jsonb_build_object('ok', false, 'code', 'bad_pin'); end if;
+  insert into public.hy_family_pins (family_id, parent_pin_hash, parent_fails, parent_locked_until, updated_at)
+  values (v_fid, extensions.crypt(p_pin, extensions.gen_salt('bf', 10)), 0, null, now())
+  on conflict (family_id) do update
+    set parent_pin_hash = excluded.parent_pin_hash, parent_fails = 0, parent_locked_until = null, updated_at = now()
+    where public.hy_family_pins.parent_pin_hash is null
+  returning * into v_row;
+  if v_row.family_id is null then return jsonb_build_object('ok', false, 'code', 'already_set'); end if;
+  return jsonb_build_object('ok', true, 'set', true);
+end $$;
+
+create or replace function public.hy_parent_pin_verify(p_token text, p_pin text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  v_fid uuid := public.hy_auth_family(p_token);
+  r jsonb;
+begin
+  if v_fid is null then return jsonb_build_object('ok', false, 'code', 'unauthorized'); end if;
+  if p_pin is null or p_pin !~ '^[0-9]{4}$' then return jsonb_build_object('ok', false, 'code', 'bad_pin'); end if;
+  r := public.hy_pin_try(v_fid, 'parent', p_pin);
+  if coalesce((r->>'not_set')::boolean, false) then return jsonb_build_object('ok', false, 'code', 'not_set'); end if;
+  return jsonb_build_object('ok', true, 'valid', (r->>'valid')::boolean, 'locked', coalesce((r->>'locked')::boolean, false),
+    'attempts_left', r->'attempts_left');
+end $$;
+
+create or replace function public.hy_parent_pin_change(p_token text, p_current text, p_new text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  v_fid uuid := public.hy_auth_family(p_token);
+  r jsonb;
+begin
+  if v_fid is null then return jsonb_build_object('ok', false, 'code', 'unauthorized'); end if;
+  if p_new is null or p_new !~ '^[0-9]{4}$' then return jsonb_build_object('ok', false, 'code', 'bad_pin'); end if;
+  if p_current is null or p_current !~ '^[0-9]{4}$' then return jsonb_build_object('ok', false, 'code', 'bad_pin'); end if;
+  r := public.hy_pin_try(v_fid, 'parent', p_current);
+  if coalesce((r->>'not_set')::boolean, false) then return jsonb_build_object('ok', false, 'code', 'not_set'); end if;
+  if (r->>'valid')::boolean then
+    update public.hy_family_pins
+       set parent_pin_hash = extensions.crypt(p_new, extensions.gen_salt('bf', 10)),
+           parent_fails = 0, parent_locked_until = null, updated_at = now()
+     where family_id = v_fid;
+    return jsonb_build_object('ok', true, 'valid', true, 'changed', true);
+  end if;
+  return jsonb_build_object('ok', true, 'valid', false, 'changed', false, 'locked', coalesce((r->>'locked')::boolean, false),
+    'attempts_left', r->'attempts_left');
+end $$;
+
+create or replace function public.hy_child_pin_verify(p_token text, p_profile text, p_pin text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  v_fid uuid := public.hy_auth_family(p_token);
+  v_profile text := lower(btrim(coalesce(p_profile, '')));
+  r jsonb;
+begin
+  if v_fid is null then return jsonb_build_object('ok', false, 'code', 'unauthorized'); end if;
+  if v_profile not in ('hayul', 'hamin') then return jsonb_build_object('ok', false, 'code', 'bad_profile'); end if;
+  if p_pin is null or p_pin !~ '^[0-9]{4}$' then return jsonb_build_object('ok', false, 'code', 'bad_pin'); end if;
+  r := public.hy_pin_try(v_fid, v_profile, p_pin);
+  if coalesce((r->>'not_set')::boolean, false) then return jsonb_build_object('ok', false, 'code', 'not_set'); end if;
+  return jsonb_build_object('ok', true, 'valid', (r->>'valid')::boolean, 'locked', coalesce((r->>'locked')::boolean, false),
+    'attempts_left', r->'attempts_left');
+end $$;
+
+create or replace function public.hy_child_pin_set(p_token text, p_profile text, p_pin text, p_parent_pin text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  v_fid uuid := public.hy_auth_family(p_token);
+  v_profile text := lower(btrim(coalesce(p_profile, '')));
+  r jsonb;
+begin
+  if v_fid is null then return jsonb_build_object('ok', false, 'code', 'unauthorized'); end if;
+  if v_profile not in ('hayul', 'hamin') then return jsonb_build_object('ok', false, 'code', 'bad_profile'); end if;
+  if p_pin is null or p_pin !~ '^[0-9]{4}$' then return jsonb_build_object('ok', false, 'code', 'bad_pin'); end if;
+  r := public.hy_pin_try(v_fid, 'parent', coalesce(p_parent_pin, ''));
+  if coalesce((r->>'not_set')::boolean, false) then return jsonb_build_object('ok', false, 'code', 'parent_not_set'); end if;
+  if not (r->>'valid')::boolean then
+    return jsonb_build_object('ok', true, 'valid', false, 'set', false, 'locked', coalesce((r->>'locked')::boolean, false),
+      'attempts_left', r->'attempts_left');
+  end if;
+  if v_profile = 'hayul' then
+    update public.hy_family_pins set hayul_pin_hash = extensions.crypt(p_pin, extensions.gen_salt('bf', 10)),
+      hayul_fails = 0, hayul_locked_until = null, updated_at = now() where family_id = v_fid;
+  else
+    update public.hy_family_pins set hamin_pin_hash = extensions.crypt(p_pin, extensions.gen_salt('bf', 10)),
+      hamin_fails = 0, hamin_locked_until = null, updated_at = now() where family_id = v_fid;
+  end if;
+  return jsonb_build_object('ok', true, 'valid', true, 'set', true);
+end $$;
+
+create or replace function public.hy_child_pin_remove(p_token text, p_profile text, p_parent_pin text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  v_fid uuid := public.hy_auth_family(p_token);
+  v_profile text := lower(btrim(coalesce(p_profile, '')));
+  r jsonb;
+begin
+  if v_fid is null then return jsonb_build_object('ok', false, 'code', 'unauthorized'); end if;
+  if v_profile not in ('hayul', 'hamin') then return jsonb_build_object('ok', false, 'code', 'bad_profile'); end if;
+  r := public.hy_pin_try(v_fid, 'parent', coalesce(p_parent_pin, ''));
+  if coalesce((r->>'not_set')::boolean, false) then return jsonb_build_object('ok', false, 'code', 'parent_not_set'); end if;
+  if not (r->>'valid')::boolean then
+    return jsonb_build_object('ok', true, 'valid', false, 'removed', false, 'locked', coalesce((r->>'locked')::boolean, false),
+      'attempts_left', r->'attempts_left');
+  end if;
+  if v_profile = 'hayul' then
+    update public.hy_family_pins set hayul_pin_hash = null, hayul_fails = 0, hayul_locked_until = null, updated_at = now() where family_id = v_fid;
+  else
+    update public.hy_family_pins set hamin_pin_hash = null, hamin_fails = 0, hamin_locked_until = null, updated_at = now() where family_id = v_fid;
+  end if;
+  return jsonb_build_object('ok', true, 'valid', true, 'removed', true);
+end $$;
+
+create or replace function public.hy_change_password(p_token text, p_old text, p_new text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  v_fid uuid := public.hy_auth_family(p_token);
+  v_family public.hy_families;
+  v_new text := coalesce(p_new, '');
+begin
+  if v_fid is null then return jsonb_build_object('ok', false, 'code', 'unauthorized'); end if;
+  if length(v_new) < 4 or length(v_new) > 100 then return jsonb_build_object('ok', false, 'code', 'bad_password'); end if;
+  select * into v_family from public.hy_families where id = v_fid;
+  if v_family.id is null then return jsonb_build_object('ok', false, 'code', 'unauthorized'); end if;
+  if extensions.crypt(coalesce(p_old, ''), v_family.password_hash) <> v_family.password_hash then
+    return jsonb_build_object('ok', false, 'code', 'wrong_password');
+  end if;
+  update public.hy_families
+     set password_hash = extensions.crypt(v_new, extensions.gen_salt('bf', 10)), updated_at = now()
+   where id = v_fid;
+  delete from public.hy_sessions
+   where family_id = v_fid
+     and token_hash <> encode(extensions.digest(btrim(p_token), 'sha256'), 'hex');
+  return jsonb_build_object('ok', true, 'changed', true);
 end $$;
 
 -- 11-b. 플래너 상태 저장 (v3 · 『오늘의 공부』 S 객체) ------------------------
@@ -553,6 +833,15 @@ begin
     'public.hy_auth_login(text,text)',
     'public.hy_auth_logout(text)',
     'public.hy_load(text)',
+    'public.hy_pin_status(text)',
+    'public.hy_pin_try(uuid,text,text)',
+    'public.hy_parent_pin_setup(text,text)',
+    'public.hy_parent_pin_verify(text,text)',
+    'public.hy_parent_pin_change(text,text,text)',
+    'public.hy_child_pin_verify(text,text,text)',
+    'public.hy_child_pin_set(text,text,text,text)',
+    'public.hy_child_pin_remove(text,text,text)',
+    'public.hy_change_password(text,text,text)',
     'public.hy_state_save(text,jsonb)',
     'public.hy_unit_save(text,text,int,text,boolean,boolean,text,int)',
     'public.hy_ssen_save(text,text,boolean)',

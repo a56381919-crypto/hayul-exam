@@ -27,7 +27,7 @@
 
 - **맨 위 `오늘의 스케줄`**: 오늘 요일에 해당하는 매주 반복 일정 + 오늘 날짜의 특정 날짜 일정을 시간순으로 표시. 지금 진행 중이면 `지금` 배지와 썬 옐로우 강조, 이어질 첫 일정은 `다음` 배지, 맨 위 요약줄에도 `지금/다음`을 한눈에 표시합니다(종료 시간이 없으면 시작 후 60분까지 `지금`으로 봅니다).
 - **주간 시간표**: `전체 / 월 / 화 / 수 / 목 / 금 / 토 / 일` 요일 칩(각 요일 개수)으로 필터. 카드마다 시간·이름·`매주 월·목` 또는 `12월 26일 (토) 한 번`·메모/장소, `수정`·`삭제` 버튼.
-- **일정 추가/수정 폼**: 이름(필수), 반복 유형(`매주 반복` 요일 복수 선택 / `특정 날짜` date), 시작 시간(필수)·종료 시간(선택), 메모·장소(선택). 빈 이름·요일 미선택·날짜 없음·종료<시작이면 저장하지 않고 안내합니다. 삭제는 확인 모달을 거칩니다.
+- **일정 추가/수정 폼**: 이름(필수), 반복 유형(`매주 반복` 요일 복수 선택 / `특정 날짜` date), 시작 시간(필수)·종료 시간(선택), 메모·장소(선택). 빈 이름·요일 미선택·날짜 없음·종료<시작이면 저장하지 않고 안내합니다. 삭제는 확인 모달을 거칩니다. 시간 칸은 휴대폰 폭(480px 미만)에서 **시작·종료를 세로로 한 줄씩** 쌓고, 480px 이상(태블릿·PC, 드로어 폭 420px)에서만 2열로 나란히 둡니다. iOS Safari가 `input[type=time]`/`date`에 `box-sizing: content-box`를 강제해 칸을 넘치게 하던 문제를 막으려고 `-webkit-appearance: none` + flex stretch(`width: auto; align-self: stretch`)를 씁니다(2026-12-24 v5).
 - **저장 구조**: `S.sched` 배열(없으면 `[]`) — 항목은 `{ id, name, kind: 'weekly'|'date', days: [0=일…6=토], date, start: 'HH:MM', end: 'HH:MM', memo }`. 기존 `hy_planner_state`의 `state jsonb` 안에 함께 저장되므로 **DB 스키마·마이그레이션 변경 없이** 기존 `state_save`/`hy_load`로 가족 기기 간 동기화되고, 서버에서 읽을 때 `normalizeS`가 형식을 정리합니다.
 - 기존 `done·mv·wrong·score·self·req·el·eng·plan`과 `base`·`tasks`·`full` 로직은 건드리지 않았고, 학원 일정은 `오늘 할 일`·달력에 섞이지 않습니다.
 
@@ -130,3 +130,29 @@ screenshots/               대표 스크린샷(v3-*.png, v4-*.png)
   - 배포 URL의 실제 Vercel 서버리스 함수(`/api/auth`·`/api/data`)와 실제 Supabase로 같은 E2E **`work/hayul_v4_verify.py mirror` 157/157 통과**. 종료 시 테스트 계정 3개 정리, 가족 계정 `['aaa','maeumjaram']`·`hy_*` 모든 행 개수·SHA-256 원상복구 확인.
   - 배포본 미러 스크린샷: `screenshots/deploy-v4-handle.png`, `deploy-v4-drawer.png`, `deploy-v4-drawer-mobile.png`, `deploy-v4-drawer-dark.png` (원본 `work/hayul-v4-mirror-shots/`).
 - **대표 스크린샷** (`screenshots/`): `v4-handle.png`(1024 오른쪽 펼침 핸들), `v4-drawer.png`(1024 드로어 — 지금/다음·오늘의 스케줄·주간 시간표), `v4-drawer-mobile.png`(390 모바일), `v4-drawer-dark.png`(390 다크모드).
+
+## 검증 결과 (v5 · 2026-12-24) — 학원 일정 시작·종료 칸 겹침 수정
+
+- **원인**: `input[type="time"]` 두 칸이 `display:flex` 2열(`flex:1; min-width:0`)로 들어가 있었는데, iOS Safari(WebKit `RenderThemeIOS::adjustInputElementButtonStyle()`)는 날짜·시간 네이티브 입력칸의 너비가 고정 길이가 아니면 CSS를 이긴 뒤 **`box-sizing: content-box`를 강제**합니다. 그래서 입력칸이 `width:100%` + 좌우 패딩 24px + 테두리 4px 만큼 넓어져 옆 칸을 덮고 드로어 밖으로 넘쳤습니다(모바일 드로어 폭 266~336px에서 2열 각 칸은 100~135px뿐). `-webkit-appearance` 기본값이 이 보정을 켜 둡니다.
+- **수정** (`assets/styles.css` `.sd-times`·`.sd-field` 시간/날짜 입력칸만):
+  - `.sd-times`를 CSS grid `minmax(0, 1fr)` 1열로 두어 **휴대폰 폭(<480px)에서는 시작·종료를 세로로 한 줄씩** 배치(간격 10px + 라벨). `@media (min-width: 480px)`에서만 `repeat(2, minmax(0, 1fr))`·gap 12px 2열.
+  - `.sd-field input[type="time"], input[type="date"]`에 `-webkit-appearance: none; appearance: none`(iOS의 content-box 강제를 끔) + `width: auto; align-self: stretch; min-width: 0; max-width: 100%`(flex 칸에 border-box로 꽉 채움) + `::-webkit-date-and-time-value` 정렬·`::-webkit-calendar-picker-indicator` 고정.
+  - app.js·DB·기존 데이터는 변경 없음(UI CSS만).
+- **로컬 Playwright `work/hayul_v5_verify.py mock` 81/81 통과** (Chromium, `ko-KR`·Asia/Seoul, 인메모리 mock API, 실제 Supabase·배포 데이터 미접촉). 실패 0, 콘솔·페이지 오류 0.
+  - 폭별 `getBoundingClientRect()` (시작·종료 칸 겹침 면적/간격):
+    - 320×640: 드로어 54→320, 폼 70→306, 시작 84→292, 종료 84→292 (**세로**, 겹침 면적 0.0 · 아래 간격 **33.5px**)
+    - 360×740: 드로어 54→360, 폼 70→346, 시작·종료 84→332 (**세로**, 겹침 0.0 · 간격 **33.5px**)
+    - 390×844: 드로어 54→390, 폼 70→376, 시작·종료 84→362 (**세로**, 겹침 0.0 · 간격 **33.5px**)
+    - 768×1024: 드로어 348→768, 폼 364→754, 시작 378→553 · 종료 565→740 (**2열**, 겹침 0.0 · 가로 간격 **12.0px**)
+    - 1024×900: 드로어 604→1024, 폼 620→1010, 시작 634→809 · 종료 821→996 (**2열**, 겹침 0.0 · 가로 간격 **12.0px**)
+  - 5개 폭 모두: 입력칸이 각 label·폼·드로어 안에 들어가고, 가로 넘침 0(`docSW == vw`, `.sd-body scrollWidth == clientWidth`), 시간칸 내용 잘림 0(`clientWidth == scrollWidth`), computed `appearance: none`·`box-sizing: border-box`.
+  - `특정 날짜`로 전환했을 때 `#sd-date`(type=date)도 5개 폭 모두 폼 안·잘림 0.
+  - **iOS content-box 강제 시뮬**: `#sd-start,#sd-end,#sd-date { box-sizing: content-box !important }`를 주입해도 5개 폭 모두 겹침 0·폼 안 유지(320: right 292 = inner 292, 768: 553/740 ≤ 740).
+  - 추가·수정 폼 390px: 이름·요일(오늘 목) 클릭 → 시작 15:30·종료 17:00·메모 저장 → 목록 `15:30 ~ 17:00 피아노 학원 매주 목 · 빛가람동 상가 2층`, `오늘의 스케줄` 15:30 – 17:00, 서버 `S.sched`에 `start/end/name/days` 저장, 새로고침 후 유지. 수정 폼에 기존 값 표시·겹침 0, 종료 18:00 저장 반영, 종료 비운 채 저장(`19:00 독서 모임`) 정상.
+  - 다크모드 390: 드로어 `#1e2d45`, 폼 `#142033`, 입력칸 `#1e2d45`, 글자 `#eef4fb`, 겹침 0·간격 33.5px, 가로 넘침 0.
+- **커밋·배포**: `1a22ed6` (래스터 수정 `assets/styles.css`) → `origin/main` push, Vercel 자동 배포 확인(https://hayul-exam.vercel.app, 2026-12-24). 배포본 `assets/styles.css` SHA-256 `dfd4b8c1be83809e15bdb25a013d227e04de0f27908d5d40cd73b4c0095ac38c`.
+- **배포본 검증**:
+  - 배포 URL에서 내려받은 정적 파일 **196개** 모두 저장소와 SHA-256 일치(불일치 0, 누락 0) — `index.html 7c17e348…88de`, `assets/app.js 5c95ca35…2fd9`, `assets/styles.css dfd4b8c1…c38c`, `manifest.json 52895969…815a`, `assets/curriculum.js`·`fonts.css`·`fonts/gf/*.woff2` 182개 포함(`work/hayul_v5_mirror_download.py` → `work/hayul-v5-mirror-sha.json`).
+  - 배포본 미러(위 196개 파일) + 인메모리 mock API로 `work/hayul_v5_verify.py mirror` **81/81 통과**(mock과 같은 항목 전부).
+  - 배포본 미러 스크린샷: `screenshots/deploy-v5-sched-form-mobile.png`(390), `deploy-v5-sched-form-320.png`(320), `deploy-v5-sched-form-tablet.png`(768), `deploy-v5-sched-form-dark.png`(390 다크) — 원본 `work/hayul-v5-mirror-shots/`.
+- **대표 스크린샷** (`screenshots/`): `v5-sched-form-mobile.png`(390 추가 폼), `v5-sched-form-320.png`(320 추가 폼), `v5-sched-form-tablet.png`(768 2열), `v5-sched-form-desktop.png`(1024), `v5-sched-form-dark.png`(390 다크), `v5-sched-edit-390.png`(수정 폼), `v5-sched-saved-390.png`(저장 후 오늘의 스케줄·목록).

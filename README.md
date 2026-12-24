@@ -112,3 +112,13 @@ screenshots/            대표 스크린샷
 - 단원·쎈 연산의 완료 체크 원형 버튼 `.check-btn`: **54px → 36px**(테두리 2.5px → 2px, ✓ 1.45rem → 1.02rem). 보이는 원만 줄이고 `::after`(inset -8px)로 누르는 영역은 **48px** 유지.
 - 영어 `집중듣기`/`워크북`(`.check-pill .box` 24px), 오답 `다시 풀었어요`(`.solve-toggle .box` 24px), 심화 토글(`.toggle-dot` 24px), 모달 체크박스(26px)는 비율에 맞아 그대로 뒀습니다.
 - 확인: 배포본 `assets/styles.css` SHA-256이 저장소와 일치, 390·768·1024px 가로 넘침 0, 체크 버튼 계산 크기 36×36(누르는 영역 48×48). 스크린샷 `deploy-math-check-resized.png`, `deploy-math-check-resized-full.png`, `deploy-ssen-check-resized.png`, `deploy-math-check-resized-mobile.png`, `local-math-check-resized-tablet.png` 등(기록 화면은 Supabase 대신 로컬 목 응답으로 렌더).
+
+## 체크 원 크기 조정 2차 (24px, 2026-12-24)
+
+- 체크 원이 아직 크다는 피드백으로 `.check-btn`을 **36×36 → 24×24px**로 더 줄였습니다. 테두리 `2px → 1.75px`, `✓` `1.02rem → 0.8rem`, 기본 버튼 여백 제거(`padding: 0; margin: 0`).
+- 누르는 영역은 `::after` `inset: -8px → -11.75px`로 약 **44×44px** 유지(Chromium은 1.75px 테두리를 1px로 반올림해 실제 계산값 45.5×45.5px, Safari 계열은 44px).
+- 계산 크기 전/후(Playwright `getBoundingClientRect()`): 이전 36×36(누르는 영역 48×48) → 이후 **24×24**(누르는 영역 45.5×45.5), `flex-shrink: 0`, `min-width`/`min-height: auto`라 전역 버튼 스타일에 밀리지 않음.
+- 정렬: `.ctrl`의 `완료` 라벨과 세로 중심 차이 0.01px, 쎈 연산 책 카드와도 0.0px. `✓` 글자 중심도 원 중심과 0.2px 이내.
+- 탭 확인: 보이는 원 바깥 왼쪽 8px 지점을 탭해도 완료 체크가 켜지고 꺼짐(터치 영역 44px 동작).
+- 확인: 배포본 `assets/styles.css` SHA-256 `e6987b22…fb87be`가 저장소와 일치(정적 파일 12개 모두 일치), 390·768·1024px 가로 넘침 0.
+- 스크린샷: `deploy-math-check-24.png`, `deploy-ssen-check-24.png`, `deploy-math-check-24-mobile.png`, `local-math-check-24.png`, `local-ssen-check-24.png`, `local-math-check-24-mobile.png`, `local-check24-zoom-dpr2.png`(기록 화면은 Supabase 대신 로컬 목 응답으로 렌더).

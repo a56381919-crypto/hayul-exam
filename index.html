@@ -3,16 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>투 플 · Today Plan</title>
-<meta name="description" content="가족 학습 플래너 『투플(Today Plan)』 — 아이 프로필 전환, 오늘 할 일 체크, 주간·월간 달력, 과목별 진도, 오답 복습, 부모용 일정 조정·PIN 잠금, 학원 일정">
+<title>투플 · Today Plan</title>
+<meta name="description" content="가족 학습 플래너 『투플(Today Plan)』 — 아이 프로필 전환, 오늘 할 일 체크, 주간·월간 달력, 과목별 진도, 오답 복습, 부모용 일정 조정·PIN 잠금, 일정 관리">
 <meta name="theme-color" content="#e9f1f7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#142033" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="투플">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
-<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
-<link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png?v=3">
+<link rel="icon" type="image/png" sizes="64x64" href="assets/favicon-64.png?v=3">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png?v=3">
+<link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png?v=3">
 <link rel="manifest" href="manifest.json">
 <link rel="stylesheet" href="assets/fonts/fonts.css">
 <link rel="stylesheet" href="assets/styles.css">
@@ -51,15 +52,15 @@
 
   <nav id="n" aria-label="주 메뉴"></nav>
 
-  <!-- 오른쪽 가장자리 펼침 탭(핸들) + 학원·외부 일정 드로어 (로그인 후에만 보임) -->
-  <button id="sd-handle" class="sd-handle" type="button" data-sd="toggle" aria-controls="sd" aria-expanded="false" aria-label="학원 일정 열기">
+  <!-- 오른쪽 가장자리 펼침 탭(핸들) + 일정 드로어 (로그인 후에만 보임) -->
+  <button id="sd-handle" class="sd-handle" type="button" data-sd="toggle" aria-controls="sd" aria-expanded="false" aria-label="일정 열기">
     <span class="sd-arrow" aria-hidden="true">◀</span><span class="sd-hlabel">일정</span>
   </button>
   <div id="sd-scrim" class="sd-scrim" data-sd="close"></div>
-  <aside id="sd" class="sd" role="dialog" aria-modal="true" aria-label="학원 일정" aria-hidden="true">
+  <aside id="sd" class="sd" role="dialog" aria-modal="true" aria-label="일정" aria-hidden="true">
     <div class="sd-head">
       <div>
-        <h2 class="sd-title">학원 일정</h2>
+        <h2 class="sd-title">일정</h2>
         <small>오늘 할 일과 따로 관리해요 · <span id="sd-prof"></span> 프로필</small>
       </div>
       <button id="sd-close" class="sd-close" type="button" data-sd="close" aria-label="일정 닫기">✕</button>

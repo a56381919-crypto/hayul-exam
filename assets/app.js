@@ -149,13 +149,30 @@
 
   /* ---------- 상태 ---------- */
   function emptyS() {
-    return { v: STATE_VER, done: {}, mv: {}, wrong: [], score: {}, self: {}, req: {}, el: '', eng: {}, plan: {}, sched: [] };
+    // todo: { i, d(날짜), t(할 일) } — 두 프로필 모두에서 오늘 탭에 직접 추가하는 할 일(v8)
+    return { v: STATE_VER, done: {}, mv: {}, wrong: [], score: {}, self: {}, req: {}, el: '', eng: {}, plan: {}, sched: [], todo: [] };
   }
   function emptyHaminS() {
     var S = emptyS();
-    S.todo = []; // { i, d(날짜), t(할 일) }
     S.subj = {}; // { '수학': [{ i, t }], ... }
     return S;
+  }
+  function normalizeTodo(rawTodo) {
+    var out = [];
+    if (!Array.isArray(rawTodo)) return out;
+    var seen = {};
+    rawTodo.forEach(function (it, n) {
+      if (!it || typeof it !== 'object') return;
+      var d = validYMD(it.d) ? String(it.d) : '';
+      var tt = String(it.t == null ? '' : it.t).trim().slice(0, 80);
+      if (!d || !tt) return;
+      var i = String(it.i || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24);
+      if (!i || seen[i]) i = 't' + n + Date.now().toString(36);
+      while (seen[i]) i += 'x';
+      seen[i] = true;
+      out.push({ i: i, d: d, t: tt });
+    });
+    return out;
   }
   function validYMD(s) {
     if (!SD_DATE_RE.test(String(s || ''))) return false;
@@ -198,27 +215,14 @@
       var seen = {};
       S.sched = raw.sched.map(function (x, n) { return normalizeSched(x, n, seen); }).filter(function (x) { return !!x; });
     }
+    // 직접 추가한 할 일(todo) — v8부터 하율 프로필에서도 같은 구조로 보존한다
+    S.todo = normalizeTodo(raw.todo);
     if (typeof raw.el === 'string') S.el = raw.el;
     S.v = STATE_VER;
     return S;
   }
   function normalizeHaminS(raw) {
     var S = normalizeS(raw);
-    S.todo = [];
-    if (raw && typeof raw === 'object' && Array.isArray(raw.todo)) {
-      var seen = {};
-      raw.todo.forEach(function (it, n) {
-        if (!it || typeof it !== 'object') return;
-        var d = validYMD(it.d) ? String(it.d) : '';
-        var tt = String(it.t == null ? '' : it.t).trim().slice(0, 80);
-        if (!d || !tt) return;
-        var i = String(it.i || '').replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 24);
-        if (!i || seen[i]) i = 't' + n + Date.now().toString(36);
-        while (seen[i]) i += 'x';
-        seen[i] = true;
-        S.todo.push({ i: i, d: d, t: tt });
-      });
-    }
     S.subj = {};
     if (raw && typeof raw === 'object' && raw.subj && typeof raw.subj === 'object' && !Array.isArray(raw.subj)) {
       Object.keys(raw.subj).forEach(function (k) {
@@ -268,6 +272,7 @@
     lastMutationAt: 0,
     sdOpen: false,
     sdFilter: 'all',
+    sdWeek: 0,
     sdFormOpen: false,
     sdEditId: null,
     sdDraft: null,
@@ -401,6 +406,12 @@
       if (S.el) a.push(['x', S.el + ' (선택과목)']);
     }
     if (w === 1 && Number(S.score[addDays(d, -2)]) < 80) a.push(['re', '단원평가 오답 다시 풀기']);
+    // 직접 추가한 할 일(todo) — 하율 프로필에서도 오늘 할 일 맨 아래에 함께 표시(v8)
+    if (Array.isArray(S.todo)) {
+      S.todo.forEach(function (it) {
+        if (it && it.d === d) a.push(['td' + it.i, it.t]);
+      });
+    }
     return a.map(function (p) { return { id: d + '|' + p[0], t: p[1], d: d }; });
   }
 
@@ -436,7 +447,7 @@
     return a.length > 0 && a.every(function (x) { return !!state.S.done[x.id]; });
   }
 
-  /* ---------- 학원·외부 일정 (오늘 할 일과 분리된 S.sched) ---------- */
+  /* ---------- 외부 일정 (오늘 할 일과 분리된 S.sched) ---------- */
   function nowHM() {
     return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(11, 16);
   }
@@ -470,6 +481,16 @@
   function schedWeekdayIndex(w) { return SD_DAYS.indexOf(w); }
   function schedOccursOnWeekday(x, w) {
     return x.kind === 'weekly' ? x.days.indexOf(w) >= 0 : weekdayOf(x.date) === w;
+  }
+  /* v8: 주간 시간표·달력·내일 일정에서 쓰는 짧은 날짜 표기(예: 12/24(목))와 주간 범위 */
+  function mdWd(d) { var p = parseYMD(d); return p.m + '/' + p.d + '(' + WD[weekdayOf(d)] + ')'; }
+  function weekMonOf(d) { return addDays(d, -((weekdayOf(d) + 6) % 7)); }
+  function schedWeekDays(offset) {
+    var mon = addDays(weekMonOf(todayKST()), (Number(offset) || 0) * 7);
+    return [0, 1, 2, 3, 4, 5, 6].map(function (i) { return addDays(mon, i); });
+  }
+  function schedRepeatText(x) {
+    return '매주 ' + SD_DAYS.filter(function (w) { return x.days.indexOf(w) >= 0; }).map(function (w) { return WD[w]; }).join('·');
   }
   function blankSchedDraft() {
     return { name: '', kind: 'weekly', days: [], date: todayKST(), start: '', end: '', memo: '' };
@@ -546,8 +567,15 @@
     var cells = days.map(function (d) {
       var isFull = full(d);
       var undone = d <= T && tasks(d).some(function (x) { return !state.S.done[x.id]; });
+      var hasSched = schedOn(d).length > 0;
+      var dots = (undone || hasSched)
+        ? '<span class="cal-dots" aria-hidden="true">' +
+            (undone ? '<span class="dot mark undone" data-cal-dot="task"></span>' : '') +
+            (hasSched ? '<span class="dot mark sched" data-cal-dot="sched"></span>' : '') +
+          '</span>'
+        : '';
       return '<button type="button" class="' + (d === sel ? 'sel' : '') + '" data-day="' + d + '" aria-label="' + esc(nice(d)) + '" aria-pressed="' + (d === sel) + '">' +
-        (isFull ? '✅' : parseYMD(d).d) + (undone ? '<span class="dot mark"></span>' : '') + '</button>';
+        (isFull ? '✅' : parseYMD(d).d) + dots + '</button>';
     }).join('');
     return '<div class="head">' +
       '<button type="button" class="ar" data-mo="-1" aria-label="이전">◀</button>' +
@@ -557,11 +585,13 @@
   }
 
   /* ---------- 오늘 탭 ---------- */
-  function todoAddFormHtml() {
-    return '<form class="todo-add" id="todo-add-form" novalidate>' +
+  function todoAddFormHtml(withTitle) {
+    return '<div class="todo-add-box" data-todo-add>' +
+      (withTitle ? '<h3 class="todo-add-title">＋ 직접 할 일 추가</h3>' : '') +
+      '<form class="todo-add" id="todo-add-form" novalidate>' +
       '<input id="todo-text" type="text" maxlength="80" autocomplete="off" placeholder="할 일을 적어 주세요 (예: 수학 문제집 10쪽)" aria-label="할 일">' +
       '<button type="submit" id="todo-add-btn">추가</button></form>' +
-      '<small>고른 날짜(' + esc(nice(state.sel)) + ') 할 일에 추가돼요.</small>';
+      '<small>고른 날짜(' + esc(nice(state.sel)) + ') 할 일에 추가돼요.</small></div>';
   }
 
   function renderToday() {
@@ -587,10 +617,10 @@
       '<h1>' + (sel === T ? (full(T) ? '오늘 끝! 🌱' : '오늘 할 일') : esc(nice(sel))) + '</h1>' +
       (sel === T ? '<small>' + esc(nice(T)) + '</small>' : '') +
       (a.map(function (x) { return line(x); }).join('') || '<p class="empty">' + (isHamin ? '할 일이 없어요. 아래에서 추가해 보세요.' : '쉬는 날이에요.') + '</p>') +
-      (isHamin ? todoAddFormHtml() : '') +
+      todoAddFormHtml(!isHamin) +
       (late ? '<h2>밀린 것</h2>' + late : '') +
       (isHamin
-        ? '<p class="profile-note" data-profile-note>하민 프로필은 하율 프로필과 계획·학원 일정·오답이 섞이지 않아요.</p>'
+        ? '<p class="profile-note" data-profile-note>하민 프로필은 하율 프로필과 계획·일정·오답이 섞이지 않아요.</p>'
         : '<p class="cur-note" data-curriculum-note>' + esc(C.CURRICULUM_NOTE) + '</p>');
   }
 
@@ -815,7 +845,7 @@
       '</div>';
   }
 
-  /* ---------- 학원 일정 드로어 ---------- */
+  /* ---------- 일정 드로어 ---------- */
   function schedFormHtml() {
     var d = state.sdDraft || blankSchedDraft();
     var editing = !!state.sdEditId;
@@ -823,7 +853,7 @@
     return '<form class="sd-form" id="sd-form" novalidate>' +
       (editing ? '<p class="sd-form-title">일정 수정</p>' : '') +
       '<div class="sd-field"><label for="sd-name">이름 <b>(필수)</b></label>' +
-        '<input id="sd-name" type="text" maxlength="40" autocomplete="off" placeholder="예: 피아노 학원" value="' + esc(d.name) + '"></div>' +
+        '<input id="sd-name" type="text" maxlength="40" autocomplete="off" placeholder="예: 피아노, 병원, 독서모임" value="' + esc(d.name) + '"></div>' +
       '<div class="sd-field"><label for="sd-kind">반복 유형</label>' +
         '<select id="sd-kind"><option value="weekly"' + (!isDate ? ' selected' : '') + '>매주 반복</option><option value="date"' + (isDate ? ' selected' : '') + '>특정 날짜</option></select></div>' +
       '<div class="sd-field sd-weekly"' + (isDate ? ' hidden' : '') + '><label>요일 <b>(여러 개 선택)</b></label>' +
@@ -850,9 +880,13 @@
 
   function schedItemHtml(x) {
     var editing = state.sdEditId === x.id;
-    return '<div class="sd-item' + (editing ? ' editing' : '') + '" data-sched-item="' + esc(x.id) + '">' +
+    var isDate = x.kind === 'date';
+    var sub = isDate
+      ? (x.memo ? esc(x.memo) : '')
+      : esc(schedRepeatText(x)) + (x.memo ? ' · ' + esc(x.memo) : '');
+    return '<div class="sd-item' + (editing ? ' editing' : '') + (isDate ? ' is-date' : '') + '" data-sched-item="' + esc(x.id) + '" data-sched-kind="' + (isDate ? 'date' : 'weekly') + '">' +
       '<div class="sd-item-time">' + esc(x.start) + (x.end ? '<small>~ ' + esc(x.end) + '</small>' : '') + '</div>' +
-      '<div class="sd-item-main"><p class="sd-name">' + esc(x.name) + '</p><small>' + esc(schedWhen(x)) + (x.memo ? ' · ' + esc(x.memo) : '') + '</small></div>' +
+      '<div class="sd-item-main"><p class="sd-name">' + esc(x.name) + (isDate ? '<span class="sd-badge date">특정</span>' : '') + '</p>' + (sub ? '<small>' + sub + '</small>' : '') + '</div>' +
       '<div class="sd-item-acts">' +
         '<button type="button" data-sd-edit="' + esc(x.id) + '" aria-label="' + esc(x.name) + ' 수정">수정</button>' +
         '<button type="button" class="sd-del" data-sd-del="' + esc(x.id) + '" aria-label="' + esc(x.name) + ' 삭제">삭제</button>' +
@@ -894,6 +928,19 @@
       (nowHtml ? '<div class="sd-nowbar">' + nowHtml + '</div>' : '') +
       '<div class="sd-today-list">' + todayHtml + '</div></div>';
 
+    /* v8: 오늘 카드 아래에 작고 조밀한 '내일' 일정 — 매주 반복 + 특정 날짜 모두 시간순 */
+    var TM = addDays(T, 1);
+    var tmItems = schedOn(TM);
+    var tmHtml = tmItems.length
+      ? '<div class="sd-tmrw-list">' + tmItems.map(function (x) {
+          return '<div class="sd-tmwrow" data-sd-tomorrow-item="' + esc(x.id) + '">' +
+            '<span class="sd-tmwtime">' + esc(x.start) + (x.end ? '–' + esc(x.end) : '') + '</span>' +
+            '<span class="sd-tmwname">' + esc(x.name) + (x.kind === 'date' ? '<span class="sd-badge date">특정</span>' : '') + '</span></div>';
+        }).join('') + '</div>'
+      : '<p class="sd-tmrw-empty">예정된 일정이 없어요.</p>';
+    html += '<div class="sd-tmrw-card" data-sd-tomorrow aria-label="내일 일정">' +
+      '<h3 class="sd-tmrw-title">내일 · <span>' + esc(mdWd(TM)) + '</span></h3>' + tmHtml + '</div>';
+
     var formOpen = state.sdFormOpen || !!state.sdEditId;
     var addLabel = state.sdEditId ? '＋ 새 일정 추가' : (state.sdFormOpen ? '− 일정 추가 닫기' : '＋ 일정 추가');
     html += '<button type="button" class="sd-addbtn' + (formOpen && !state.sdEditId ? ' on' : '') + '" data-sd-add aria-expanded="' + formOpen + '">' + addLabel + '</button>';
@@ -902,31 +949,53 @@
       html += schedFormHtml();
     }
 
+    /* v8: 주간 시간표 — 이번 주(또는 이동한 주)의 월~일 날짜를 함께 보여 주고,
+       매주 반복 일정과 그 날짜의 특정 날짜 일정을 한 줄에 시간순으로 섮는다. */
+    var wkOff = Number(state.sdWeek) || 0;
+    var wkDays = schedWeekDays(wkOff);
     var counts = {};
-    SD_DAYS.forEach(function (w) {
-      counts[w] = all.filter(function (x) { return schedOccursOnWeekday(x, w); }).length;
+    var weekTotal = 0;
+    wkDays.forEach(function (d) {
+      var n = schedOn(d).length;
+      counts[weekdayOf(d)] = n;
+      weekTotal += n;
     });
     var flt = state.sdFilter;
+    var fltAll = flt === 'all';
+    var fltDays = fltAll ? wkDays : wkDays.filter(function (d) { return String(weekdayOf(d)) === String(flt); });
+    var wA = parseYMD(wkDays[0]), wB = parseYMD(wkDays[6]);
+    var wkLabel = wA.m + '/' + wA.d + ' – ' + wB.m + '/' + wB.d;
     html += '<h3 class="sd-sec-title">주간 시간표</h3>' +
+      '<div class="sd-weeknav">' +
+        '<button type="button" class="sd-weekbtn" data-sd-week="-1" aria-label="이전 주">◀</button>' +
+        '<div class="sd-weeklabel"><b>' + esc(wkLabel) + '</b>' +
+          (wkOff === 0 ? '<small>이번 주</small>' : '<button type="button" class="sd-weeknow" data-sd-week="0">이번 주로</button>') +
+        '</div>' +
+        '<button type="button" class="sd-weekbtn" data-sd-week="1" aria-label="다음 주">▶</button>' +
+      '</div>' +
       '<div class="sd-chips" role="group" aria-label="요일 고르기">' +
-        '<button type="button" class="sd-chip' + (flt === 'all' ? ' sel' : '') + '" data-sd-filter="all" aria-pressed="' + (flt === 'all') + '">전체<small>' + all.length + '</small></button>' +
+        '<button type="button" class="sd-chip' + (fltAll ? ' sel' : '') + '" data-sd-filter="all" aria-pressed="' + fltAll + '">전체<small>' + weekTotal + '</small></button>' +
         SD_DAYS.map(function (w) {
-          return '<button type="button" class="sd-chip' + (String(flt) === String(w) ? ' sel' : '') + '" data-sd-filter="' + w + '" aria-pressed="' + (String(flt) === String(w)) + '" aria-label="' + WD[w] + '요일 일정">' + WD[w] + '<small>' + counts[w] + '</small></button>';
+          return '<button type="button" class="sd-chip' + (String(flt) === String(w) ? ' sel' : '') + '" data-sd-filter="' + w + '" aria-pressed="' + (String(flt) === String(w)) + '" aria-label="' + WD[w] + '요일 일정">' + WD[w] + '<small>' + (counts[w] || 0) + '</small></button>';
         }).join('') +
       '</div>';
 
-    var list = all.filter(function (x) { return flt === 'all' || schedOccursOnWeekday(x, Number(flt)); });
-    list.sort(function (a, b) {
-      if (a.kind !== b.kind) return a.kind === 'weekly' ? -1 : 1;
-      if (a.kind === 'weekly') {
-        var ad = Math.min.apply(null, a.days.map(schedWeekdayIndex));
-        var bd = Math.min.apply(null, b.days.map(schedWeekdayIndex));
-        return ad - bd || cmpSched(a, b);
+    var groupsHtml = fltDays.map(function (d) {
+      var items = schedOn(d);
+      var isToday = d === T, isTmrw = d === TM;
+      var tag = isToday ? '<span class="sd-daytag today">오늘</span>' : (isTmrw ? '<span class="sd-daytag">내일</span>' : '');
+      var head = '<div class="sd-dayhead"><b>' + esc(mdWd(d)) + '</b>' + tag +
+        '<small>' + (items.length ? items.length + '개' : '') + '</small></div>';
+      if (!items.length) {
+        return '<section class="sd-daygroup empty" data-sd-daygroup="' + d + '" aria-label="' + esc(nice(d)) + '">' + head +
+          (fltAll ? '' : '<p class="sd-empty sd-dayempty">이 날에는 일정이 없어요.</p>') + '</section>';
       }
-      return String(a.date).localeCompare(String(b.date)) || cmpSched(a, b);
-    });
-    html += '<div class="sd-list">' + (list.length ? list.map(schedItemHtml).join('') :
-      '<p class="sd-empty">' + (all.length ? '이 요일에는 일정이 없어요.' : '아직 등록한 일정이 없어요. 학원·운동처럼 정해진 일정을 넣어 보세요.') + '</p>') + '</div>';
+      return '<section class="sd-daygroup" data-sd-daygroup="' + d + '" aria-label="' + esc(nice(d)) + '">' + head +
+        '<div class="sd-dayitems">' + items.map(schedItemHtml).join('') + '</div></section>';
+    }).join('');
+
+    html += '<div class="sd-list">' + (all.length ? groupsHtml :
+      '<p class="sd-empty">아직 등록한 일정이 없어요. 예: 피아노, 병원, 독서모임처럼 정해진 일정을 넣어 보세요.</p>') + '</div>';
 
     body.innerHTML = html;
     body.scrollTop = keepScroll === false ? 0 : top;
@@ -939,7 +1008,7 @@
     if (scrim) scrim.classList.toggle('open', state.sdOpen);
     if (hb) {
       hb.setAttribute('aria-expanded', state.sdOpen ? 'true' : 'false');
-      hb.setAttribute('aria-label', state.sdOpen ? '학원 일정 닫기' : '학원 일정 열기');
+      hb.setAttribute('aria-label', state.sdOpen ? '일정 닫기' : '일정 열기');
       var lab = hb.querySelector('.sd-hlabel');
       if (lab) lab.textContent = state.sdOpen ? '닫기' : '일정';
     }
@@ -960,6 +1029,7 @@
     state.sdEditId = null;
     state.sdDraft = null;
     state.sdFilter = 'all';
+    state.sdWeek = 0;
     setSchedUI();
     var hb = $('sd-handle');
     if (hb) { try { hb.focus({ preventScroll: true }); } catch (e) { hb.focus(); } }
@@ -1007,6 +1077,10 @@
     state.sdFormOpen = false;
     state.sdEditId = null;
     state.sdDraft = null;
+    // 특정 날짜 일정을 저장하면 그 날짜가 있는 주의 주간 시간표로 바로 보여 준다(v8)
+    if (kind === 'date' && validYMD(date)) {
+      state.sdWeek = Math.round(daysDiff(weekMonOf(todayKST()), weekMonOf(date)) / 7);
+    }
     persist();
     draw();
     renderSchedDrawer();
@@ -1224,6 +1298,7 @@
     state.modal = null;
     state.sdOpen = false;
     state.sdFilter = 'all';
+    state.sdWeek = 0;
     state.sdFormOpen = false;
     state.sdEditId = null;
     state.sdDraft = null;
@@ -1977,6 +2052,7 @@
       state.player = { dayId: null, playing: false, refreshing: false, renewing: false };
       state.sdOpen = false;
       state.sdFilter = 'all';
+      state.sdWeek = 0;
       state.sdFormOpen = false;
       state.sdEditId = null;
       state.sdDraft = null;
@@ -2081,6 +2157,12 @@
     if (d.sdFilter !== undefined) {
       state.sdFilter = d.sdFilter === 'all' ? 'all' : Number(d.sdFilter);
       renderSchedDrawer(); return;
+    }
+    if (d.sdWeek !== undefined) {
+      var curW = Number(state.sdWeek) || 0;
+      var nextW = d.sdWeek === '0' ? 0 : Math.max(-52, Math.min(52, curW + Number(d.sdWeek)));
+      if (nextW !== curW) { state.sdWeek = nextW; renderSchedDrawer(false); }
+      return;
     }
     if (d.sdEdit) {
       var ed = (state.S.sched || []).filter(function (x) { return x.id === d.sdEdit; })[0];

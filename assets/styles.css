@@ -8,6 +8,9 @@
   --sun: #ffe27a;
   --late: #b4472f;
   --line: #c9d8e6;
+  --sched: #2b7fff;
+  --sched-soft: #e3efff;
+  --sched-ink: #1a56c4;
   box-sizing: border-box;
 }
 @media (prefers-color-scheme: dark) {
@@ -20,6 +23,9 @@
     --sun: #6b5a17;
     --late: #ff9d85;
     --line: #34486a;
+    --sched: #60a5fa;
+    --sched-soft: #223a5c;
+    --sched-ink: #cfe3ff;
     color-scheme: dark;
   }
 }
@@ -32,6 +38,9 @@
   --sun: #6b5a17;
   --late: #ff9d85;
   --line: #34486a;
+  --sched: #60a5fa;
+  --sched-soft: #223a5c;
+  --sched-ink: #cfe3ff;
   color-scheme: dark;
 }
 
@@ -209,7 +218,9 @@ input[type="number"] { -moz-appearance: textfield; }
 .form-msg:empty { display: none; }
 .form-msg { margin-top: 8px; }
 
-/* ---------- 하민 프로필: 오늘 할 일 직접 추가 · 과목별 계획 ---------- */
+/* ---------- 하민 프로필: 오늘 할 일 직접 추가 · 과목별 계획 (v8부터 하율도 직접 추가) ---------- */
+.todo-add-box { margin-top: 4px; }
+.todo-add-title { font-family: Jua, 'Gowun Dodum', sans-serif; font-weight: 400; font-size: 18px; color: var(--leaf); margin: 18px 0 0; }
 .todo-add { display: flex; gap: 8px; margin: 12px 0 6px; }
 .todo-add input { flex: 1; min-width: 0; min-height: 46px; }
 .todo-add button { flex: none; min-height: 46px; padding: 8px 14px; font-family: Jua, 'Gowun Dodum', sans-serif; font-size: 17px; background: var(--leaf); color: var(--card); border-color: var(--leaf); }
@@ -259,7 +270,10 @@ button.ar { border: 0; background: none; font-size: 16px; padding: 6px 10px; }
 .cal { text-align: center; }
 .cal button { border: 0; background: none; position: relative; padding: 6px 0 14px; }
 .cal button.sel { background: var(--sun); }
-.mark { position: absolute; left: 50%; bottom: 2px; width: 7px; height: 7px; margin: 0 0 0 -3.5px; }
+/* 달력 날짜 아래 점 — 빨간 점(미완료 할 일)과 파란 점(일정 있음, v8)을 나란히 */
+.cal-dots { position: absolute; left: 50%; bottom: 3px; transform: translateX(-50%); display: flex; align-items: center; justify-content: center; gap: 3px; line-height: 0; pointer-events: none; }
+.cal .mark { position: static; width: 7px; height: 7px; margin: 0; flex: none; }
+.cal .mark.sched { background: var(--sched); }
 .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: #e5322d; margin-right: 6px; vertical-align: middle; }
 
 /* ---------- 하단 탭바 ---------- */
@@ -389,7 +403,7 @@ nav .sel { background: var(--sun); }
 .modal-actions .danger { border-color: var(--late); color: var(--late); }
 .modal-actions .primary { font-size: 18px; }
 
-/* ---------- 오른쪽 펼침 탭(핸들) · 학원 일정 드로어 ---------- */
+/* ---------- 오른쪽 펼침 탭(핸들) · 일정 드로어 ---------- */
 .sd-handle {
   position: fixed;
   right: 0;
@@ -514,6 +528,37 @@ nav .sel { background: var(--sun); }
 .sd-tmain p { font-size: 16px; line-height: 1.3; overflow-wrap: anywhere; }
 .sd-tmain small { font-size: 12px; display: block; line-height: 1.3; }
 .sd-trow.now .sd-tmain small { color: var(--ink); }
+
+/* v8 — 내일 일정(오늘 카드 아래 작고 조밀하게) */
+.sd-tmrw-card {
+  margin-top: 8px; padding: 7px 10px 8px;
+  border: 1.5px solid var(--line); border-radius: 12px; background: var(--card);
+}
+.sd-tmrw-title { font-family: Jua, 'Gowun Dodum', sans-serif; font-weight: 400; font-size: 15px; line-height: 1.2; margin: 0; color: var(--ink); }
+.sd-tmrw-title span { font-family: 'Gowun Dodum', sans-serif; font-size: 12px; color: var(--sub); }
+.sd-tmrw-list { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
+.sd-tmwrow { display: flex; align-items: baseline; gap: 6px; font-size: 13px; line-height: 1.3; padding: 1px 0; }
+.sd-tmwtime { flex: none; min-width: 42px; font-family: Jua, 'Gowun Dodum', sans-serif; font-size: 13px; color: var(--leaf); white-space: nowrap; }
+.sd-tmwname { flex: 1; min-width: 0; color: var(--ink); overflow-wrap: anywhere; }
+.sd-tmrw-empty { margin: 3px 0 0 !important; font-size: 12.5px; color: var(--sub); }
+
+/* v8 — 주간 시간표: 주 이동 + 날짜별 묶음 + 특정 날짜 배지 */
+.sd-weeknav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 2px 0 6px; }
+.sd-weekbtn { flex: none; min-width: 40px; min-height: 36px; padding: 4px 10px; font-size: 14px; border-radius: 10px; background: var(--card); }
+.sd-weeklabel { flex: 1; min-width: 0; display: flex; align-items: baseline; justify-content: center; gap: 6px; flex-wrap: wrap; text-align: center; }
+.sd-weeklabel b { font-family: Jua, 'Gowun Dodum', sans-serif; font-weight: 400; font-size: 16px; color: var(--ink); }
+.sd-weeklabel small { font-size: 12px; color: var(--sub); }
+.sd-weeknow { min-height: 28px; padding: 2px 8px; font-size: 12px; border-radius: 99px; background: var(--sun); border-color: var(--leaf); color: var(--ink); }
+.sd-daygroup { display: flex; flex-direction: column; gap: 6px; }
+.sd-dayhead { display: flex; align-items: baseline; gap: 6px; padding: 0 2px 3px; border-bottom: 1.5px dashed var(--line); }
+.sd-dayhead b { font-family: Jua, 'Gowun Dodum', sans-serif; font-weight: 400; font-size: 15px; color: var(--ink); }
+.sd-dayhead small { font-size: 12px; color: var(--sub); margin-left: auto; }
+.sd-daytag { font-size: 11px; padding: 1px 6px; border-radius: 99px; background: var(--sun); color: var(--ink); white-space: nowrap; }
+.sd-daytag.today { background: var(--leaf); color: var(--card); }
+.sd-dayitems { display: flex; flex-direction: column; gap: 6px; }
+.sd-daygroup.empty .sd-dayhead { border-bottom-style: dotted; opacity: .72; }
+.sd-badge { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 99px; font-family: 'Gowun Dodum', sans-serif; font-size: 11px; line-height: 1.35; vertical-align: middle; white-space: nowrap; }
+.sd-badge.date { background: var(--sched-soft); color: var(--sched-ink); border: 1px solid var(--sched); }
 
 /* 추가 버튼 · 폼 */
 .sd-addbtn {

@@ -1,5 +1,5 @@
 {
-  "name": "투데이 플랜 (투플)",
+  "name": "투플 · Today Plan",
   "short_name": "투플",
   "description": "가족 학습 플래너 『투플』 — 아이 프로필 전환, 오늘 할 일 체크, 주간·월간 달력, 과목별 진도, 오답 복습, 부모용 일정 조정·PIN 잠금",
   "start_url": ".",
@@ -10,8 +10,8 @@
   "theme_color": "#e9f1f7",
   "lang": "ko",
   "icons": [
-    { "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    { "src": "assets/icon-192.png?v=3", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icon-512.png?v=3", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icon-512.png?v=3", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }

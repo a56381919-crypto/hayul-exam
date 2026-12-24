@@ -88,6 +88,13 @@ create table if not exists public.hy_english_audio (
   primary key (family_id, day_id)
 );
 
+-- 7-b. 가족 단위 플래너 상태 (『오늘의 공부』 시안의 S 객체, JSONB) -------
+create table if not exists public.hy_planner_state (
+  family_id uuid primary key references public.hy_families(id) on delete cascade,
+  state jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+
 -- 8. RLS + 권한: anon/authenticated 는 전부 차단 (service_role 만 접근) -------
 alter table public.hy_families enable row level security;
 alter table public.hy_sessions enable row level security;
@@ -96,6 +103,7 @@ alter table public.hy_ssen_progress enable row level security;
 alter table public.hy_wrong_notes enable row level security;
 alter table public.hy_english_progress enable row level security;
 alter table public.hy_english_audio enable row level security;
+alter table public.hy_planner_state enable row level security;
 
 revoke all on public.hy_families from anon, authenticated;
 revoke all on public.hy_sessions from anon, authenticated;
@@ -104,6 +112,7 @@ revoke all on public.hy_ssen_progress from anon, authenticated;
 revoke all on public.hy_wrong_notes from anon, authenticated;
 revoke all on public.hy_english_progress from anon, authenticated;
 revoke all on public.hy_english_audio from anon, authenticated;
+revoke all on public.hy_planner_state from anon, authenticated;
 
 -- service_role(Vercel 서버리스 함수)만 테이블을 읽고 쓴다
 grant usage on schema public to service_role;
@@ -114,6 +123,7 @@ grant all on public.hy_ssen_progress to service_role;
 grant all on public.hy_wrong_notes to service_role;
 grant all on public.hy_english_progress to service_role;
 grant all on public.hy_english_audio to service_role;
+grant all on public.hy_planner_state to service_role;
 
 -- 9. 내부 도우미: 세션 토큰 → 가족 id (없거나 만료면 null) --------------------
 create or replace function public.hy_auth_family(p_token text)
@@ -265,8 +275,35 @@ begin
     'audio', coalesce((
       select jsonb_agg(jsonb_build_object(
         'day_id', day_id, 'file_name', file_name, 'file_size', file_size, 'mime', mime, 'updated_at', updated_at))
-      from public.hy_english_audio where family_id = v_fid), '[]'::jsonb)
+      from public.hy_english_audio where family_id = v_fid), '[]'::jsonb),
+    'state', (select state from public.hy_planner_state where family_id = v_fid)
   );
+end $$;
+
+-- 11-b. 플래너 상태 저장 (v3 · 『오늘의 공부』 S 객체) ------------------------
+create or replace function public.hy_state_save(p_token text, p_state jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  v_fid uuid := public.hy_auth_family(p_token);
+  v_row public.hy_planner_state;
+begin
+  if v_fid is null then return jsonb_build_object('ok', false, 'code', 'unauthorized'); end if;
+  if p_state is null or jsonb_typeof(p_state) <> 'object' then
+    return jsonb_build_object('ok', false, 'code', 'bad_state');
+  end if;
+  if octet_length(p_state::text) > 500000 then
+    return jsonb_build_object('ok', false, 'code', 'too_large');
+  end if;
+  insert into public.hy_planner_state (family_id, state, updated_at)
+  values (v_fid, p_state, now())
+  on conflict (family_id) do update
+    set state = excluded.state, updated_at = now()
+  returning * into v_row;
+  return jsonb_build_object('ok', true, 'updated_at', v_row.updated_at);
 end $$;
 
 -- 12. 단원 저장 -------------------------------------------------------------
@@ -516,6 +553,7 @@ begin
     'public.hy_auth_login(text,text)',
     'public.hy_auth_logout(text)',
     'public.hy_load(text)',
+    'public.hy_state_save(text,jsonb)',
     'public.hy_unit_save(text,text,int,text,boolean,boolean,text,int)',
     'public.hy_ssen_save(text,text,boolean)',
     'public.hy_wrong_add(text,text,int,text,text,text,text,text,text)',

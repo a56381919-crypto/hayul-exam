@@ -69,6 +69,13 @@ module.exports = L.handle(async function (body) {
     return await L.rpc('hy_wrong_delete', { p_token: token, p_id: L.str(body.id) });
   }
 
+  if (action === 'state_save') {
+    return await L.rpc('hy_state_save', {
+      p_token: token,
+      p_state: body.state == null ? null : body.state
+    });
+  }
+
   if (action === 'eng') {
     return await L.rpc('hy_eng_save', {
       p_token: token,

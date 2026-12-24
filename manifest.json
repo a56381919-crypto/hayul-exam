@@ -1,0 +1,17 @@
+{
+  "name": "하율 초졸 검정고시 학습계획",
+  "short_name": "하율 학습계획",
+  "description": "2028년 4월 초졸 검정고시를 준비하는 하율의 학습계획 — 영어·수학·국어·과학·사회 단원 진행, 쎈 연산, 오답노트, 영어 원서 MP3",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#F3EEE2",
+  "theme_color": "#F3EEE2",
+  "lang": "ko",
+  "icons": [
+    { "src": "assets/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "assets/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>하율 초졸 검정고시 학습계획</title>
+<meta name="description" content="2028년 4월 초졸 검정고시를 준비하는 하율의 학습계획 — 영어·수학·국어·과학·사회 단원 진행, 쎈 연산, 오답노트, 영어 원서 MP3">
+<meta name="theme-color" content="#F3EEE2">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="하율 학습계획">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="apple-touch-icon" sizes="180x180" href="assets/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="assets/icon-192.png">
+<link rel="manifest" href="manifest.json">
+<link rel="preload" href="assets/fonts/NanumSquareRoundR.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/NanumSquareRoundB.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/styles.css">
+</head>
+<body>
+
+<!-- 로그인 전에는 기록·학습 화면을 전혀 보여 주지 않는다 -->
+<div id="login-screen" class="login-screen" hidden></div>
+
+<div id="app" class="app" hidden>
+  <header class="topbar" id="topbar">
+    <div class="brand">
+      <span class="brand-title">하율 초졸 검정고시</span>
+      <span class="brand-sub">학습계획</span>
+    </div>
+    <div class="topbar-right">
+      <span id="save-chip" class="save-chip" data-state="idle" aria-live="polite">저장됨</span>
+      <span class="user-chip" title="가족 아이디"><span class="user-ico" aria-hidden="true">👤</span><span id="user-name"></span></span>
+      <button id="logout-btn" class="btn ghost" type="button" data-act="logout">로그아웃</button>
+    </div>
+  </header>
+  <main id="main" class="main" aria-live="polite"></main>
+  <nav id="tabbar" class="tabbar" aria-label="주 메뉴"></nav>
+</div>
+
+<div id="modal-root"></div>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<input type="file" id="file-input" accept=".mp3,audio/mpeg,audio/mp3" hidden>
+<audio id="audio-el" preload="none"></audio>
+
+<noscript><p style="padding:20px">이 앱을 쓰려면 브라우저에서 자바스크립트를 켜 주세요.</p></noscript>
+<script src="assets/curriculum.js"></script>
+<script src="assets/app.js"></script>
+</body>
+</html>

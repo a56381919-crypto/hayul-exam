@@ -1,0 +1,5 @@
+{
+  "name": "hayul-exam",
+  "private": true,
+  "description": "하율 초졸 검정고시 학습계획 (PWA + Vercel serverless API + Supabase)"
+}

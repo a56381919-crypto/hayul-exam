@@ -199,3 +199,27 @@ screenshots/               대표 스크린샷(v3-*.png, v4-*.png, v5-*.png, v6-
   - 사용자 요청으로 **`aaa` 계정 삭제**: `hy_families`에서 `aaa` 1행 삭제(연결된 `hy_sessions` 1·`hy_planner_state` 1 cascade 삭제, 나머지 `hy_*` 행 0·버킷 객체 0). 삭제 후 `hy_families`에는 **`maeumjaram`만** 남음.
   - `maeumjaram` 계정과 데이터는 보존: 테스트 전후 `hy_families` 1·`hy_sessions` 2·`hy_planner_state` 1·`hy_unit_progress` 2 행의 개수·SHA-256 일치. (`maeumjaram`의 `hy_planner_state`는 v1 평면 state 그대로이며 `done: {"2026-12-24|e1": true}` 등 현재 사용 기록이 유지됨. 다음 저장 때 하율 프로필로 자동 호환 이관.)
   - 테스트 계정 전부 삭제, `hy_family_pins` 0행, 버킷 객체 0개.
+
+## v7 변경 (2026-12-24) — 큰 프로필 바 제거 · 헤더의 계정 옆 작은 프로필 칩
+
+- **요청**: "하민 하율 이름이 너무 크고 그냥 자신의 이름만 보이면 좋겠거든 그래서 마음자람 계정 옆에 작게 보였으면 좋겠어"
+- **상단 바 아래 큰 프로필 바(`#profile-bar` / `.profile-bar`, `하율 | 하민` 큰 알약 버튼 2개) 삭제** — `index.html`에서 제거, 관련 CSS 삭제. 본문이 헤더 바로 아래에서 시작합니다(390px 헤더 54px, 이전 큰 바 포함 ~104px → 본문이 약 50px 위로 올라감).
+- **헤더의 가족 아이디(`👤 maeumjaram`) 바로 오른쪽에 작은 프로필 칩** — 평소에는 현재 프로필 이름만 `하율 ▾`처럼 작게 보이고(13~14px Jua, 높이 28~30px, 썬 옐로우 알약·리프 그린 테두리, PIN 설정 시 `🔒 하율 ▾`), 다른 아이 이름은 화면에 보이지 않습니다(메뉴가 닫혀 있으면 DOM에도 없음).
+  - 칩을 누르면 작은 드롭다운(`#profile-menu`, `role=menu` · 항목 `role=menuitemradio`)이 칩 아래 오른쪽 정렬로 열려 `하율`/`하민` 중 전환합니다(현재 프로필 ✓, PIN 설정 프로필 🔒). 바깥 클릭 · `Escape`(칩으로 포커스 복귀) · 선택 시 닫힘.
+  - 전환 로직은 v6 그대로: `requestProfile()` → PIN 게이트(게이트 중엔 하단 탭·본문·일정 핸들 숨김), 부모 탭 PIN 해제 중엔 바로 전환, `localStorage(hy.profile.v1)` 기억, `profiles.hayul`/`profiles.hamin` 데이터 분리, `학원 일정` 드로어의 `#sd-prof` 표시. 게이트·부모 탭·비밀번호 변경·로그인 로직 변경 없음.
+- **좁은 화면**: `@media (max-width: 420px)`에서 헤더 여백·간격·칩/저장 칩/로그아웃 크기를 줄여 390px은 한 줄(54px)로 유지, 320px은 브랜드 윗줄 + 우측 컨트롤 아랫줄(오른쪽 정렬, 91.5px)로 자연스럽게 줄바꿈. 가로 넘침 0·요소 겹침 0.
+- **다크모드**: 칩 `#6b5a17` 배경 / `#eef4fb` 글자 / `#6fcf9f` 테두리, 드롭다운 `#1e2d45` 배경, 선택 항목 `#6b5a17`·`#eef4fb`.
+
+### 검증 결과 (v7 · 2026-12-24)
+
+- **로컬 Playwright `work/hayul_v7_verify.py mock` 131/131 통과** (저장소 파일 + 인메모리 mock API, 실제 Supabase·`maeumjaram` 미접촉)
+  - 큰 `.profile-bar`/`#profile-bar` DOM 0, 계정 옆 칩 `하율 ▾`(글자 13px·높이 28px)·계정과 간격 5px·로그아웃과 겹침 0, 평소 화면에 `하민` 텍스트 0, 드롭다운 닫힘 상태(빈 DOM·`aria-expanded=false`), 헤더 아래 0 여백(`topbar.b == main.t`).
+  - 칩 클릭 → 드롭다운 열림(하율 ✓·하민, 항목 2개, 본문 위 z-index), 바깥 클릭 닫힘, `Escape` 닫힘+포커스 복귀, 같은 프로필 선택 시 닫힘만, `하민` 전환 → 칩 `하민 ▾`·`hy.profile.v1=hamin`·하민 안내 문구, 새로고침 후 하율/하민 각각 마지막 프로필 유지.
+  - 데이터 분리·드로어: 하민 할 일 추가, 드로어 `#sd-prof=하민`에 `하민 피아노` 일정 저장 → 하율 화면·하율 드로어에 안 섞임(하율 `Nate the Great` 할 일 그대로).
+  - PIN: 하민 PIN 2468 설정 → 드롭다운 항목 `🔒 하민` → 선택 시 게이트(탭·핸들·데이터 비노출, 칩 `🔒 하민 ▾`) → 오답 거부 → 2468 통과(칩 `🔒 하민 ▾`), 새로고침 시 바로 게이트, 게이트 중 드롭다운으로 하율 선택 시 PIN 없이 하율, 부모 PIN 해제 중 하민 바로 전환(부모 탭 유지), 부모 탭 밖 재선택 시 다시 게이트, 하민 PIN 해제 후 🔒 없이 바로 전환. 320px 게이트에서도 넘침 0·칩 헤더 안.
+  - 반응형 320·390·768·1024: 가로 넘침 0(`docSW==vw`), 헤더 요소(brand·저장 칩·계정·칩·로그아웃) 겹침 0·화면 안, 상단 바가 본문 안 가림, 드롭다운 화면 안(칩 아래)·항목 세로 배치·열림 시 넘침 0. 헤더 높이 320:91.5(2줄) / 390·768·1024:54(1줄).
+  - 다크 390: 배경 `#142033`, 칩 `#6b5a17`·`#eef4fb`·테두리 `#6fcf9f`, 드롭다운 `#1e2d45`, 선택 항목 `#6b5a17`. 콘솔·페이지 오류 0.
+  - 회귀: `work/hayul_v5_verify.py mock` **81/81**, `work/hayul_v4_verify.py mock` **147/147** 통과.
+- **커밋·배포**: `9acf81c96b450ef900cafe5dfa0f728f80eeaad0` (`9acf81c`) → `origin/main` push, Vercel 자동 배포 확인(https://hayul-exam.vercel.app, 2026-12-24).
+- **배포본 확인**: 배포 URL에서 내려받은 정적 파일 **196개 모두 저장소와 SHA-256 일치**(불일치 0, 누락 0) — `index.html bfba78fb…1a16`, `assets/app.js f297e5b4…3de9`, `assets/styles.css 0976ef3d…4f38`, `manifest.json c9d48a62…547e`, `curriculum.js`·`fonts.css`·`fonts/gf/*.woff2` 182개 포함(`work/hayul_v7_mirror_download.py` → `work/hayul-v7-mirror-sha.json`). 배포 환경의 `SUPABASE_SERVICE_ROLE_KEY`가 이번 세션 env에 없어 실서버 미러 E2E는 생략하고, 배포 정적 파일 196개 SHA-256 일치 + mock E2E로 동등 확인(`maeumjaram` 계정·데이터 미접촉).
+- **대표 스크린샷** (`screenshots/`): `v7-header-mobile.png`(390 평소 — `maeumjaram` 옆 `하율 ▾`), `v7-header-dropdown.png`(390 드롭다운 열림), `v7-header-tablet.png`(1024), `v7-header-dark.png`(390 다크모드).

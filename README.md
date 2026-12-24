@@ -106,3 +106,9 @@ screenshots/            대표 스크린샷
 - **실브라우저 라이브 확인**: https://hayul-exam.vercel.app 을 실제 Chrome으로 열어 로그인 → 영어 탭 → MP3 직접 업로드(Supabase Storage) → 재생(0:02/0:02 진행) → 삭제까지 확인.
 - **테스트 데이터 정리**: `hy_families`·`hy_sessions`·`hy_unit_progress`·`hy_ssen_progress`·`hy_wrong_notes`·`hy_english_progress`·`hy_english_audio` 모두 **0행**, 버킷 `hy-english-audio` 객체 **0개**. `anon`/`authenticated`의 `hy_*` 함수 실행 권한 0, 테이블 SELECT 권한 없음(RLS 켜짐), `service_role`만 접근.
 - **대표 스크린샷** (`screenshots/`): `deploy-login-mobile.png`, `deploy-signup-mobile.png`, `deploy-home-tablet.png`(1024), `deploy-home-tablet-portrait.png`(768), `deploy-home-mobile.png`(390), `deploy-math-low-score-tablet.png`, `deploy-math-tablet.png`(전체), `deploy-math-mobile.png`, `deploy-english-player-tablet.png`, `deploy-english-tablet-full.png`, `deploy-wrong-notes-tablet.png`, `deploy-live-english-player.png`(실서비스 라이브). `local-*`은 같은 화면을 로컬 서버로 점검한 것.
+
+## 체크 원 크기 조정 (2026-12-24)
+
+- 단원·쎈 연산의 완료 체크 원형 버튼 `.check-btn`: **54px → 36px**(테두리 2.5px → 2px, ✓ 1.45rem → 1.02rem). 보이는 원만 줄이고 `::after`(inset -8px)로 누르는 영역은 **48px** 유지.
+- 영어 `집중듣기`/`워크북`(`.check-pill .box` 24px), 오답 `다시 풀었어요`(`.solve-toggle .box` 24px), 심화 토글(`.toggle-dot` 24px), 모달 체크박스(26px)는 비율에 맞아 그대로 뒀습니다.
+- 확인: 배포본 `assets/styles.css` SHA-256이 저장소와 일치, 390·768·1024px 가로 넘침 0, 체크 버튼 계산 크기 36×36(누르는 영역 48×48). 스크린샷 `deploy-math-check-resized.png`, `deploy-math-check-resized-full.png`, `deploy-ssen-check-resized.png`, `deploy-math-check-resized-mobile.png`, `local-math-check-resized-tablet.png` 등(기록 화면은 Supabase 대신 로컬 목 응답으로 렌더).

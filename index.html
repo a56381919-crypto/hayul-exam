@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>오늘의 공부 · 하율 초졸 검정고시</title>
-<meta name="description" content="2028년 4월 초졸 검정고시를 준비하는 하율의 『오늘의 공부』 — 오늘 할 일 체크, 주간·월간 달력, 과목별 진도, 오답 복습, 부모용 일정 조정·단원평가 점수">
+<meta name="description" content="2028년 4월 초졸 검정고시를 준비하는 하율의 『오늘의 공부』 — 오늘 할 일 체크, 주간·월간 달력, 과목별 진도, 오답 복습, 부모용 일정 조정·단원평가 점수, 오른쪽 펼침 탭 학원 일정">
 <meta name="theme-color" content="#e9f1f7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#142033" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -46,6 +46,22 @@
   </div>
 
   <nav id="n" aria-label="주 메뉴"></nav>
+
+  <!-- 오른쪽 가장자리 펼침 탭(핸들) + 학원·외부 일정 드로어 (로그인 후에만 보임) -->
+  <button id="sd-handle" class="sd-handle" type="button" data-sd="toggle" aria-controls="sd" aria-expanded="false" aria-label="학원 일정 열기">
+    <span class="sd-arrow" aria-hidden="true">◀</span><span class="sd-hlabel">일정</span>
+  </button>
+  <div id="sd-scrim" class="sd-scrim" data-sd="close"></div>
+  <aside id="sd" class="sd" role="dialog" aria-modal="true" aria-label="학원 일정" aria-hidden="true">
+    <div class="sd-head">
+      <div>
+        <h2 class="sd-title">학원 일정</h2>
+        <small>오늘 할 일과 따로 관리해요</small>
+      </div>
+      <button id="sd-close" class="sd-close" type="button" data-sd="close" aria-label="일정 닫기">✕</button>
+    </div>
+    <div id="sd-body" class="sd-body"></div>
+  </aside>
 </div>
 
 <div id="modal-root"></div>

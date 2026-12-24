@@ -33,6 +33,10 @@
     var t = new Date(Date.UTC(p.y, p.m - 1, p.d) + n * 86400000);
     return t.toISOString().slice(0, 10);
   }
+  function daysDiff(a, b) {
+    var pa = ymd(a), pb = ymd(b);
+    return Math.round((Date.UTC(pb.y, pb.m - 1, pb.d) - Date.UTC(pa.y, pa.m - 1, pa.d)) / 86400000);
+  }
   function weekdayOf(s) {
     var p = ymd(s);
     return new Date(Date.UTC(p.y, p.m - 1, p.d)).getUTCDay();
@@ -76,6 +80,7 @@
     openStages: {},
     ssenOpen: false,
     wrongFilter: 'all',
+    wrongSubject: 'all',
     audioCache: {},
     uploading: {},
     pendingUploadDay: null,
@@ -132,6 +137,7 @@
     state.data = emptyData();
     state.audioCache = {};
     state.uploading = {};
+    state.wrongSubject = 'all';
     state.player = { dayId: null, playing: false, needsReload: false, refreshing: false, renewing: false };
     state.modal = null;
     renderModal();
@@ -190,8 +196,23 @@
     return { done: false, advanced: !!unit.rec, selfEval: null, score: null };
   }
 
-  function wrongForUnit(stageId, unitId) {
-    return state.data.wrong.filter(function (n) { return n.stage === stageId && n.unit_id === unitId; });
+  function subjectOf(n) {
+    return (n && C.SUBJECTS[n.subject]) ? n.subject : 'math';
+  }
+
+  function wrongForUnit(subject, stageId, unitId) {
+    return state.data.wrong.filter(function (n) {
+      return subjectOf(n) === subject && n.stage === stageId && n.unit_id === unitId;
+    });
+  }
+
+  function engDone(day) {
+    var s = state.data.english[day.id];
+    return !!(s && s.listen && s.workbook);
+  }
+
+  function lateEnglishDays(today) {
+    return C.ENGLISH_DAYS.filter(function (d) { return d.date < today && !engDone(d); });
   }
 
   function sortedWrong(list) {
@@ -332,6 +353,190 @@
     state.tab = tab;
     render();
     try { window.scrollTo(0, 0); } catch (e) {}
+    // 영어 탭에 들어올 때마다 오늘 날짜 카드(기간 밖이면 가장 가까운 날짜)로 자동 이동
+    if (tab === 'english') setTimeout(scrollEnglishToToday, 0);
+  }
+
+  function scrollEnglishToToday() {
+    var today = todayKST();
+    var days = C.ENGLISH_DAYS;
+    var target = null;
+    for (var i = 0; i < days.length; i++) {
+      if (days[i].date === today) { target = days[i]; break; }
+    }
+    if (!target) {
+      var bestDiff = Infinity;
+      days.forEach(function (d) {
+        var diff = Math.abs(daysDiff(d.date, today));
+        if (diff < bestDiff) { bestDiff = diff; target = d; }
+      });
+    }
+    if (!target) return;
+    var el = document.querySelector('.day[data-date="' + target.date + '"]');
+    if (el && el.scrollIntoView) {
+      try { el.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch (e) { el.scrollIntoView(); }
+    }
+  }
+
+  function gotoSsen() {
+    state.ssenOpen = true;
+    state.tab = 'math';
+    render();
+    var el = document.querySelector('[data-ssen]');
+    if (el && el.scrollIntoView) {
+      try { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) { el.scrollIntoView(); }
+    } else {
+      try { window.scrollTo(0, 0); } catch (e2) {}
+    }
+  }
+
+  /* ---------- 홈: 오늘 할 일 ---------- */
+  function englishHomePlan(today) {
+    var days = C.ENGLISH_DAYS;
+    var exact = null;
+    for (var i = 0; i < days.length; i++) if (days[i].date === today) exact = days[i];
+    if (exact) return { mode: 'today', day: exact };
+    if (today < days[0].date) return { mode: 'upcoming', day: days[0] };
+    var left = [];
+    for (i = 0; i < days.length; i++) if (days[i].date <= today && !engDone(days[i])) left.push(days[i]);
+    if (left.length) return { mode: 'late', day: left[left.length - 1], left: left.length };
+    return { mode: 'clear', day: null, left: 0 };
+  }
+
+  function mathHomePlan(today) {
+    var S = C.SUBJECTS.math;
+    for (var i = 0; i < S.stages.length; i++) {
+      var st = S.stages[i];
+      if (!st.weekly) continue;
+      if (today >= st.start && today <= st.end) {
+        var idx = Math.floor(daysDiff(st.start, today) / 7);
+        if (idx < 0) idx = 0;
+        if (idx >= st.units.length) idx = st.units.length - 1;
+        return { mode: 'now', stage: st, unit: st.units[idx], window: unitWindow(st, idx) };
+      }
+      if (today < st.start) {
+        return { mode: 'upcoming', stage: st, unit: st.units[0], window: unitWindow(st, 0) };
+      }
+    }
+    return { mode: 'done' };
+  }
+
+  function ssenHomePlan(today) {
+    var books = C.SSEN.books;
+    var i, p;
+    for (i = 0; i < books.length; i++) {
+      p = books[i].period.split(' ~ ');
+      if (today >= p[0] && today <= p[1]) return { mode: 'now', book: books[i] };
+    }
+    for (i = 0; i < books.length; i++) {
+      if (today < books[i].period.split(' ~ ')[0]) return { mode: 'upcoming', book: books[i] };
+    }
+    return { mode: 'done', book: books[books.length - 1] };
+  }
+
+  function renderTodayCard(today) {
+    var late = lateEnglishDays(today);
+    var eng = englishHomePlan(today);
+    var math = mathHomePlan(today);
+    var ssen = ssenHomePlan(today);
+    var html = '<section class="today-card" data-today-card>' +
+      '<div class="today-head">' +
+        '<div><h3 class="today-title">오늘 할 일</h3><div class="today-date">' + esc(fmtShortDate(today)) + '</div></div>' +
+        (late.length
+          ? '<button class="late-badge" type="button" data-act="go-tab" data-tab="english" data-home-late>밀린 영어 ' + late.length + '일</button>'
+          : '') +
+      '</div>';
+
+    // 1) 영어 — 오늘 날짜의 집중듣기·워크북
+    html += '<div class="today-item" data-today-item="english">';
+    if (eng.mode === 'today' || eng.mode === 'late') {
+      var d = eng.day;
+      var st = state.data.english[d.id] || { listen: false, workbook: false };
+      html += '<div class="today-item-head">' +
+          '<span class="subj-badge s-eng">영</span>' +
+          '<span class="today-item-title">' + esc(d.title) + '</span>' +
+          (eng.mode === 'late' ? '<span class="mini-tag late">마감 지남</span>' : '') +
+        '</div>' +
+        '<div class="today-checks">' +
+          '<button class="check-pill ' + (st.listen ? 'on' : '') + '" type="button" data-act="eng-check" data-day="' + d.id + '" data-kind="listen" aria-pressed="' + !!st.listen + '">' +
+            '<span class="box" aria-hidden="true">✓</span>집중듣기</button>' +
+          '<button class="check-pill ' + (st.workbook ? 'on' : '') + '" type="button" data-act="eng-check" data-day="' + d.id + '" data-kind="workbook" aria-pressed="' + !!st.workbook + '">' +
+            '<span class="box" aria-hidden="true">✓</span>워크북</button>' +
+        '</div>';
+    } else if (eng.mode === 'upcoming') {
+      html += '<div class="today-item-head">' +
+          '<span class="subj-badge s-eng">영</span>' +
+          '<span class="today-item-title">' + esc(fmtShortDate(eng.day.date)) + ' 시작 · ' + esc(eng.day.title) + '</span>' +
+        '</div>' +
+        '<div class="today-note">영어는 아직 시작 전이에요 · ' + esc(fmtShortDate(C.ENGLISH.deadline)) + ' 마감</div>';
+    } else {
+      html += '<div class="today-item-head">' +
+          '<span class="subj-badge s-eng">영</span>' +
+          '<span class="today-item-title">영어 15일 모두 완료</span>' +
+        '</div>';
+    }
+    html += '</div>';
+
+    // 2) 수학 — 이번 주 단원 완료 체크 (시작 전이면 다가오는 첫 단원 안내)
+    html += '<div class="today-item" data-today-item="math">';
+    if (math.mode === 'now') {
+      var mu = getUnit('math', math.stage, math.unit);
+      html += '<div class="today-item-head">' +
+          '<span class="subj-badge s-math">수</span>' +
+          '<span class="today-item-title">' + esc(math.stage.name) + ' · ' + esc(math.unit.name) + '</span>' +
+          '<span class="mini-tag now">이번 주</span>' +
+        '</div>' +
+        '<div class="today-item-foot">' +
+          '<div class="ctrl">' +
+            '<button class="check-btn ' + (mu.done ? 'on' : '') + '" type="button" data-act="unit-done" data-subject="math" data-stage="' + math.stage.id + '" data-unit="' + esc(math.unit.id) + '" aria-pressed="' + mu.done + '" aria-label="' + esc(math.unit.name) + ' 완료 체크">✓</button>' +
+            '<span class="done-label">완료</span>' +
+          '</div>' +
+          (math.window ? '<span class="today-when">' + esc(fmtRange(math.window.start, math.window.end)) + '</span>' : '') +
+          '<button class="mini-link" type="button" data-act="go-tab" data-tab="math">수학 탭 ›</button>' +
+        '</div>';
+    } else if (math.mode === 'upcoming') {
+      var p = ymd(math.stage.start);
+      html += '<div class="today-item-head">' +
+          '<span class="subj-badge s-math">수</span>' +
+          '<span class="today-item-title">' + p.m + '월 ' + p.d + '일 시작 · ' + esc(math.stage.name) + ' 첫 단원 ' + esc(math.unit.name) + '</span>' +
+        '</div>' +
+        '<div class="today-item-foot">' +
+          (math.window ? '<span class="today-when">첫 주 ' + esc(fmtRange(math.window.start, math.window.end)) + '</span>' : '') +
+          '<button class="mini-link" type="button" data-act="go-tab" data-tab="math">수학 탭 ›</button>' +
+        '</div>';
+    } else {
+      html += '<div class="today-item-head">' +
+          '<span class="subj-badge s-math">수</span>' +
+          '<span class="today-item-title">주간 일정이 끝났어요 · 6단계 기출을 월별로 챙겨요</span>' +
+        '</div>' +
+        '<div class="today-item-foot">' +
+          '<button class="mini-link" type="button" data-act="go-tab" data-tab="math">수학 탭 ›</button>' +
+        '</div>';
+    }
+    html += '</div>';
+
+    // 3) 쎈 연산 — 오늘 기간의 책 안내 + 완료 체크 + 바로가기
+    var sb = ssen.book;
+    var sdone = !!(state.data.ssen[sb.id] && state.data.ssen[sb.id].done);
+    var sp = sb.period.split(' ~ ');
+    html += '<div class="today-item" data-today-item="ssen">' +
+      '<div class="today-item-head">' +
+        '<span class="subj-badge s-ssen">쎈</span>' +
+        '<span class="today-item-title">' + esc(sb.name) + '</span>' +
+        '<span class="mini-tag ' + (ssen.mode === 'now' ? 'now' : '') + '">' + (ssen.mode === 'now' ? '오늘 기간' : (ssen.mode === 'upcoming' ? esc(fmtShortDate(sp[0])) + ' 시작' : '끝')) + '</span>' +
+      '</div>' +
+      '<div class="today-item-foot">' +
+        '<div class="ctrl">' +
+          '<button class="check-btn ' + (sdone ? 'on' : '') + '" type="button" data-act="ssen-check" data-book="' + sb.id + '" aria-pressed="' + sdone + '" aria-label="' + esc(sb.name) + ' 완료 체크">✓</button>' +
+          '<span class="done-label">완료</span>' +
+        '</div>' +
+        '<span class="today-when">' + esc(fmtRange(sp[0], sp[1])) + '</span>' +
+        '<button class="mini-link" type="button" data-act="ssen-goto">바로가기 ›</button>' +
+      '</div>' +
+    '</div>';
+
+    html += '</section>';
+    return html;
   }
 
   /* ---------- 렌더: 홈 ---------- */
@@ -379,7 +584,9 @@
         '</div>' +
         '<div class="goal-mark" aria-hidden="true">🌱</div>' +
       '</section>' +
-      '<div class="home-grid">' + tiles.join('') + '</div>';
+      renderTodayCard(today) +
+      '<div class="home-grid">' + tiles.join('') + '</div>' +
+      '<p class="cur-note" data-curriculum-note>' + esc(C.CURRICULUM_NOTE) + '</p>';
   }
 
   /* ---------- 렌더: 과목 ---------- */
@@ -424,6 +631,7 @@
         '<div class="unit-list">' +
           st.units.map(function (u, i) { return renderUnit(subject, st, u, i, today); }).join('') +
         '</div>' +
+        (st.id === 6 ? '<p class="cur-note stage-note" data-curriculum-note>' + esc(C.CURRICULUM_NOTE) + '</p>' : '') +
       '</div>';
     }
     html += '</section>';
@@ -435,9 +643,9 @@
     var us = getUnit(subject, st, u);
     var w = unitWindow(st, idx);
     var isNow = !!(w && today >= w.start && today <= w.end);
-    var periodLabel = w ? fmtRange(w.start, w.end) : '';
-    var low = !!(S.hasWrong && typeof us.score === 'number' && us.score < 80);
-    var notes = subject === 'math' ? wrongForUnit(st.id, u.id) : [];
+    var periodLabel = w ? fmtRange(w.start, w.end) : (u.start && u.end ? fmtRange(u.start, u.end) : '');
+    var low = !!(subject === 'math' && typeof us.score === 'number' && us.score < 80);
+    var notes = wrongForUnit(subject, st.id, u.id);
 
     var attrs = ' data-subject="' + subject + '" data-stage="' + st.id + '" data-unit="' + esc(u.id) + '"';
     var html = '<article class="unit ' + (us.done ? 'done' : '') + '" data-unit-card="' + subject + ':' + st.id + ':' + esc(u.id) + '">' +
@@ -474,26 +682,31 @@
       '<div class="score-msg" data-score-msg hidden></div>' +
       (low ? '<div class="low-score" data-low-score>⚠ 80점 미만 · 월요일 오답 재풀이 후 진도 · 그 주 심화 건너뜀</div>' : '');
 
-    if (subject === 'math') {
-      html += '<div class="wrong-zone" data-wrong-zone="' + st.id + ':' + esc(u.id) + '">' +
-        '<div class="wrong-zone-head">' +
-          '<span class="wrong-zone-title">오답 기록</span><span class="wrong-count">' + notes.length + '개</span>' +
-          '<button class="btn small" type="button" data-act="wrong-add" data-subject="math" data-stage="' + st.id + '" data-unit="' + esc(u.id) + '">+ 오답 추가</button>' +
-        '</div>' +
-        (notes.length
-          ? notes.map(function (n) { return noteCard(n, false); }).join('')
-          : '<div class="empty-note">아직 적은 오답이 없어요.</div>') +
-      '</div>';
-    }
+    // 오답 기록은 수학·국어·과학·사회 모든 단원 아래에 있다
+    html += '<div class="wrong-zone" data-wrong-zone="' + st.id + ':' + esc(u.id) + '" data-wrong-subject="' + subject + '">' +
+      '<div class="wrong-zone-head">' +
+        '<span class="wrong-zone-title">오답 기록</span><span class="wrong-count">' + notes.length + '개</span>' +
+        '<button class="btn small" type="button" data-act="wrong-add" data-subject="' + subject + '" data-stage="' + st.id + '" data-unit="' + esc(u.id) + '">+ 오답 추가</button>' +
+      '</div>' +
+      (notes.length
+        ? notes.map(function (n) { return noteCard(n, false); }).join('')
+        : '<div class="empty-note">아직 적은 오답이 없어요.</div>') +
+    '</div>';
     html += '</article>';
     return html;
+  }
+
+  function subjectBadge(n) {
+    var key = subjectOf(n);
+    var S = C.SUBJECTS[key];
+    return '<span class="subj-badge s-' + key + '" data-subj-badge="' + key + '">' + esc(S.tab) + '</span>';
   }
 
   function noteCard(n, showUnit) {
     var today = todayKST();
     var overdue = !n.solved && n.retry_date && n.retry_date < today;
-    return '<article class="note ' + (n.solved ? 'solved' : '') + '" data-note="' + esc(n.id) + '">' +
-      (showUnit ? '<div class="note-label">' + esc(n.stage_name || (n.stage + '단계')) + ' · ' + esc(n.unit_name || n.unit_id) + '</div>' : '') +
+    return '<article class="note ' + (n.solved ? 'solved' : '') + '" data-note="' + esc(n.id) + '" data-note-subject="' + subjectOf(n) + '">' +
+      (showUnit ? '<div class="note-label">' + subjectBadge(n) + ' <span class="note-unit-label">' + esc(n.stage_name || (n.stage + '단계')) + ' · ' + esc(n.unit_name || n.unit_id) + '</span></div>' : '') +
       '<div class="note-problem">' + esc(n.problem) + '</div>' +
       (n.reason ? '<div class="note-reason">' + esc(n.reason) + '</div>' : '') +
       '<div class="note-meta">' +
@@ -538,6 +751,7 @@
     var E = C.ENGLISH;
     var ep = englishProgress();
     var audioCount = Object.keys(state.data.audio).length;
+    var late = lateEnglishDays(todayKST());
     var html = '<div class="page-head"><h2 class="page-title">영어</h2>' +
       '<span class="page-sub">집중듣기 ' + ep.listen + '/' + ep.total + ' · 워크북 ' + ep.workbook + '/' + ep.total + '</span></div>' +
       '<div class="card eng-guide"><div class="eng-guide-main">' + esc(E.guide) +
@@ -546,6 +760,7 @@
         '<span class="sum-chip">집중듣기 <b>' + ep.listen + '/' + ep.total + '</b></span>' +
         '<span class="sum-chip">워크북 <b>' + ep.workbook + '/' + ep.total + '</b></span>' +
         '<span class="sum-chip">MP3 <b>' + audioCount + '/' + ep.total + '</b></span>' +
+        (late.length ? '<span class="sum-chip late-chip" data-eng-late-count>밀린 영어 <b>' + late.length + '일</b></span>' : '') +
       '</div>';
     E.groups.forEach(function (g) {
       html += '<section class="eng-group ' + (g.deadline ? 'deadline' : '') + '" data-eng-group="' + g.id + '">' +
@@ -560,18 +775,22 @@
     var st = state.data.english[d.id] || { listen: false, workbook: false };
     var audio = state.data.audio[d.id] || null;
     var allDone = !!(st.listen && st.workbook);
+    var late = d.date < todayKST() && !allDone;
     var uploading = !!state.uploading[d.id];
     var active = state.player.dayId === d.id;
     var playing = active && state.player.playing;
     var needsReload = active && state.player.needsReload;
 
-    var html = '<article class="day ' + (allDone ? 'all-done' : '') + '" data-day="' + d.id + '" data-date="' + d.date + '">' +
+    var html = '<article class="day ' + (allDone ? 'all-done' : '') + (late ? ' late' : '') + '" data-day="' + d.id + '" data-date="' + d.date + '">' +
       '<div class="day-head">' +
         '<div class="day-left"><span class="day-date">' + fmtShortDate(d.date) + '</span>' +
           '<span class="day-title">' + esc(d.title) + '</span></div>' +
-        (d.deadline
-          ? '<span class="day-badge deadline">마감 01-05</span>'
-          : (allDone ? '<span class="day-badge done">완료</span>' : '')) +
+        '<div class="day-badges">' +
+          (late ? '<span class="day-badge late" data-late-badge>밀림</span>' : '') +
+          (d.deadline
+            ? '<span class="day-badge deadline">마감 01-05</span>'
+            : (allDone ? '<span class="day-badge done">완료</span>' : '')) +
+        '</div>' +
       '</div>' +
       '<div class="day-checks">' +
         '<button class="check-pill ' + (st.listen ? 'on' : '') + '" type="button" data-act="eng-check" data-day="' + d.id + '" data-kind="listen" aria-pressed="' + !!st.listen + '">' +
@@ -616,17 +835,36 @@
     var remain = all.filter(function (n) { return !n.solved; });
     var done = all.filter(function (n) { return n.solved; });
     var f = state.wrongFilter;
-    var list = f === 'remain' ? remain : (f === 'done' ? done : all);
+    var sf = state.wrongSubject || 'all';
+    var statusList = f === 'remain' ? remain : (f === 'done' ? done : all);
+    var list = statusList.filter(function (n) { return sf === 'all' || subjectOf(n) === sf; });
+    var subjectCounts = { all: statusList.length };
+    C.SUBJECT_ORDER.forEach(function (k) {
+      subjectCounts[k] = statusList.filter(function (n) { return subjectOf(n) === k; }).length;
+    });
+
     var html = '<div class="page-head"><h2 class="page-title">오답노트</h2>' +
       '<span class="page-sub">남은 오답 ' + remain.length + ' · 완료 ' + done.length + '</span></div>' +
-      '<div class="filter-row" role="tablist" aria-label="오답 거르기">' +
+      '<div class="wrong-top">' +
+        '<p class="wrong-guide">수학·국어·과학·사회 단원 아래에서 적은 오답을 한곳에 모아 봐요.</p>' +
+        '<button class="btn primary small wrong-add-btn" type="button" data-act="wrong-add-new">+ 오답 추가</button>' +
+      '</div>' +
+      '<div class="filter-row" role="tablist" aria-label="오답 상태 거르기">' +
         '<button class="filter-btn ' + (f === 'all' ? 'on' : '') + '" type="button" data-act="wrong-filter" data-filter="all" aria-pressed="' + (f === 'all') + '">전체 ' + all.length + '</button>' +
         '<button class="filter-btn ' + (f === 'remain' ? 'on' : '') + '" type="button" data-act="wrong-filter" data-filter="remain" aria-pressed="' + (f === 'remain') + '">남은 오답 ' + remain.length + '</button>' +
         '<button class="filter-btn ' + (f === 'done' ? 'on' : '') + '" type="button" data-act="wrong-filter" data-filter="done" aria-pressed="' + (f === 'done') + '">완료 ' + done.length + '</button>' +
       '</div>' +
+      '<div class="filter-row subj-filter" role="tablist" aria-label="오답 과목 거르기">' +
+        '<button class="filter-btn ' + (sf === 'all' ? 'on' : '') + '" type="button" data-act="wrong-subject" data-subject="all" aria-pressed="' + (sf === 'all') + '">전체 ' + subjectCounts.all + '</button>' +
+        C.SUBJECT_ORDER.map(function (k) {
+          return '<button class="filter-btn ' + (sf === k ? 'on' : '') + '" type="button" data-act="wrong-subject" data-subject="' + k + '" aria-pressed="' + (sf === k) + '">' + esc(C.SUBJECTS[k].tab) + ' ' + subjectCounts[k] + '</button>';
+        }).join('') +
+      '</div>' +
       '<div class="wrong-tab-list" data-wrong-list>';
     if (!list.length) {
-      var msg = f === 'remain' ? '남은 오답이 없어요! 🎉' : (f === 'done' ? '완료한 오답이 없어요.' : '아직 오답이 없어요. 수학 단원 아래에서 오답을 추가해 보세요.');
+      var msg;
+      if (sf !== 'all') msg = '이 과목에는 ' + (f === 'remain' ? '남은 ' : (f === 'done' ? '완료한 ' : '')) + '오답이 없어요.';
+      else msg = f === 'remain' ? '남은 오답이 없어요! 🎉' : (f === 'done' ? '완료한 오답이 없어요.' : '아직 오답이 없어요. 위의 + 오답 추가 또는 과목 단원 아래에서 오답을 적어 보세요.');
       html += '<div class="empty">' + msg + '</div>';
     } else {
       html += list.map(function (n) { return noteCard(n, true); }).join('');
@@ -636,6 +874,22 @@
   }
 
   /* ---------- 모달 ---------- */
+  function subjectOptions(selected) {
+    return C.SUBJECT_ORDER.map(function (k) {
+      return '<option value="' + k + '"' + (k === selected ? ' selected' : '') + '>' + esc(C.SUBJECTS[k].name) + '</option>';
+    }).join('');
+  }
+  function stageOptions(S, selected) {
+    return S.stages.map(function (st) {
+      return '<option value="' + st.id + '"' + (st.id === selected ? ' selected' : '') + '>' + esc(st.name) + '</option>';
+    }).join('');
+  }
+  function unitOptions(st, selected) {
+    return st.units.map(function (u) {
+      return '<option value="' + esc(u.id) + '"' + (u.id === selected ? ' selected' : '') + '>' + esc(u.name) + '</option>';
+    }).join('');
+  }
+
   function renderModal() {
     var root = document.getElementById('modal-root');
     var m = state.modal;
@@ -648,13 +902,29 @@
     if (m.type === 'wrong') {
       var n = m.note || null;
       var isEdit = !!n;
+      var pick = !isEdit && !!m.pick;
+      var subjKey = isEdit ? subjectOf(n) : (C.SUBJECTS[m.subject] ? m.subject : 'math');
+      var MS = C.SUBJECTS[subjKey];
+      var stageId = isEdit ? n.stage : (m.stage ? Number(m.stage) : MS.stages[0].id);
+      var stObj = MS.stages.find(function (s) { return s.id === stageId; }) || MS.stages[0];
+      var unitId = isEdit ? n.unit_id : (m.unitId || stObj.units[0].id);
+      var uObj = stObj.units.find(function (x) { return x.id === unitId; }) || stObj.units[0];
+      var subLine = isEdit
+        ? subjectBadge(n) + ' <span>' + esc(n.stage_name || (n.stage + '단계')) + ' · ' + esc(n.unit_name || n.unit_id) + '</span>'
+        : (pick ? '' : subjectBadge({ subject: subjKey }) + ' <span>' + esc(m.stageName || stObj.name) + ' · ' + esc(m.unitName || uObj.name) + '</span>');
       root.innerHTML =
         '<div class="modal-backdrop" data-act="modal-backdrop">' +
         '<div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">' +
           '<h3 class="modal-title" id="modal-title">' + (isEdit ? '오답 고치기' : '오답 추가') + '</h3>' +
-          '<div class="modal-sub">' + esc(m.stageName) + ' · ' + esc(m.unitName) + '</div>' +
-          '<form id="wrong-form" class="login-form" data-mode="' + (isEdit ? 'edit' : 'add') + '" data-id="' + (isEdit ? esc(n.id) : '') +
-            '" data-stage="' + m.stage + '" data-unit="' + esc(m.unitId) + '" data-unit-name="' + esc(m.unitName) + '" data-stage-name="' + esc(m.stageName) + '" novalidate>' +
+          (pick ? '' : '<div class="modal-sub">' + subLine + '</div>') +
+          '<form id="wrong-form" class="login-form" data-mode="' + (isEdit ? 'edit' : 'add') + '" data-id="' + (isEdit ? esc(n.id) : '') + '"' +
+            ' data-subject="' + (pick ? '' : subjKey) + '" data-stage="' + (pick ? '' : stObj.id) + '" data-unit="' + (pick ? '' : esc(uObj.id)) + '"' +
+            ' data-unit-name="' + (pick ? '' : esc(uObj.name)) + '" data-stage-name="' + (pick ? '' : esc(stObj.name)) + '" novalidate>' +
+            (pick
+              ? '<div class="field"><label for="w-subject">과목</label><select id="w-subject" class="select">' + subjectOptions(subjKey) + '</select></div>' +
+                '<div class="field"><label for="w-stage">단계</label><select id="w-stage" class="select">' + stageOptions(MS, stObj.id) + '</select></div>' +
+                '<div class="field"><label for="w-unit">단원</label><select id="w-unit" class="select">' + unitOptions(stObj, uObj.id) + '</select></div>'
+              : '') +
             '<div class="field"><label for="w-problem">틀린 문제</label>' +
               '<textarea id="w-problem" rows="2" maxlength="1000" placeholder="예: 35 + 7 × 4 를 42 라고 썼어요">' + esc(n ? n.problem : '') + '</textarea></div>' +
             '<div class="field"><label for="w-reason">틀린 이유</label>' +
@@ -834,10 +1104,19 @@
     if (saveBtn) saveBtn.disabled = true;
     try {
       if (mode === 'add') {
+        var subjSel = document.getElementById('w-subject');
+        var stageSel = document.getElementById('w-stage');
+        var unitSel = document.getElementById('w-unit');
+        var subj = subjSel ? subjSel.value : (form.dataset.subject || 'math');
+        var subjObj = C.SUBJECTS[subj] || C.SUBJECTS.math;
+        var stageId = stageSel ? Number(stageSel.value) : Number(form.dataset.stage);
+        var stObj = subjObj.stages.find(function (s) { return s.id === stageId; }) || subjObj.stages[0];
+        var unitId = unitSel ? unitSel.value : form.dataset.unit;
+        var uObj = stObj.units.find(function (x) { return x.id === unitId; }) || stObj.units[0];
         var res = await withSaving(function () {
           return api('/api/data', {
-            action: 'wrong_add', token: state.token, stage: Number(form.dataset.stage),
-            unitId: form.dataset.unit, unitName: form.dataset.unitName, stageName: form.dataset.stageName,
+            action: 'wrong_add', token: state.token, subject: subj, stage: stObj.id,
+            unitId: uObj.id, unitName: uObj.name, stageName: stObj.name,
             problem: problem, reason: reason, retryDate: retryDate
           });
         });
@@ -1124,6 +1403,7 @@
       state.tab = 'home';
       state.openStages = {};
       state.wrongFilter = 'all';
+      state.wrongSubject = 'all';
       state.ssenOpen = false;
       render();
     } catch (err) {
@@ -1185,13 +1465,20 @@
     if (act === 'ssen-toggle') { state.ssenOpen = !state.ssenOpen; render(); return; }
     if (act === 'ssen-check') { toggleSsen(el); return; }
     if (act === 'wrong-add') {
-      var S = C.SUBJECTS.math;
+      var subj = C.SUBJECTS[el.dataset.subject] ? el.dataset.subject : 'math';
+      var S = C.SUBJECTS[subj];
       var st = S.stages.find(function (s) { return s.id === Number(el.dataset.stage); });
       var u = st && st.units.find(function (x) { return x.id === el.dataset.unit; });
       if (!st || !u) return;
-      openWrongModal({ stage: st.id, unitId: u.id, unitName: u.name, stageName: st.name });
+      openWrongModal({ subject: subj, stage: st.id, unitId: u.id, unitName: u.name, stageName: st.name });
       return;
     }
+    if (act === 'wrong-add-new') {
+      openWrongModal({ pick: true, subject: state.wrongSubject !== 'all' ? state.wrongSubject : 'math' });
+      return;
+    }
+    if (act === 'wrong-subject') { state.wrongSubject = el.dataset.subject; render(); return; }
+    if (act === 'ssen-goto') { gotoSsen(); return; }
     if (act === 'wrong-edit') {
       var note = state.data.wrong.find(function (x) { return x.id === el.dataset.id; });
       if (!note) return;
@@ -1230,6 +1517,24 @@
 
   document.addEventListener('change', function (e) {
     if (e.target.matches && e.target.matches('[data-score-input]')) handleScoreChange(e.target);
+    if (e.target.id === 'w-subject') {
+      var S2 = C.SUBJECTS[e.target.value];
+      var stSel = document.getElementById('w-stage');
+      var uSel = document.getElementById('w-unit');
+      if (S2 && stSel && uSel) {
+        stSel.innerHTML = stageOptions(S2, S2.stages[0].id);
+        uSel.innerHTML = unitOptions(S2.stages[0], S2.stages[0].units[0].id);
+      }
+    }
+    if (e.target.id === 'w-stage') {
+      var subSel = document.getElementById('w-subject');
+      var S3 = subSel && C.SUBJECTS[subSel.value];
+      var uSel2 = document.getElementById('w-unit');
+      if (S3 && uSel2) {
+        var st3 = S3.stages.find(function (s) { return s.id === Number(e.target.value); });
+        if (st3) uSel2.innerHTML = unitOptions(st3, st3.units[0].id);
+      }
+    }
   });
 
   document.addEventListener('keydown', function (e) {

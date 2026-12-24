@@ -43,7 +43,7 @@ module.exports = L.handle(async function (body) {
   if (action === 'wrong_add') {
     return await L.rpc('hy_wrong_add', {
       p_token: token,
-      p_subject: 'math',
+      p_subject: L.str(body.subject) || 'math',
       p_stage: intOrNull(body.stage),
       p_unit_id: L.str(body.unitId).slice(0, 60),
       p_unit_name: L.str(body.unitName).slice(0, 120),

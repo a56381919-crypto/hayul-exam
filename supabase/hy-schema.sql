@@ -47,11 +47,11 @@ create table if not exists public.hy_ssen_progress (
   primary key (family_id, book_id)
 );
 
--- 5. 오답노트 (수학 단원별) -------------------------------------------------
+-- 5. 오답노트 (수학·국어·과학·사회 단원별) ---------------------------------
 create table if not exists public.hy_wrong_notes (
   id uuid primary key default gen_random_uuid(),
   family_id uuid not null references public.hy_families(id) on delete cascade,
-  subject text not null default 'math' check (subject in ('math')),
+  subject text not null default 'math' check (subject in ('math','korean','science','social')),
   stage int not null check (stage between 1 and 6),
   unit_id text not null,
   unit_name text not null default '',
@@ -334,13 +334,16 @@ set search_path = public, extensions
 as $$
 declare
   v_fid uuid := public.hy_auth_family(p_token);
+  v_subject text := coalesce(nullif(btrim(coalesce(p_subject, '')), ''), 'math');
   v_problem text := btrim(coalesce(p_problem, ''));
   v_reason text := btrim(coalesce(p_reason, ''));
   v_date date := null;
   v_row public.hy_wrong_notes;
 begin
   if v_fid is null then return jsonb_build_object('ok', false, 'code', 'unauthorized'); end if;
-  if coalesce(p_subject, 'math') <> 'math' then return jsonb_build_object('ok', false, 'code', 'bad_subject'); end if;
+  if v_subject not in ('math', 'korean', 'science', 'social') then
+    return jsonb_build_object('ok', false, 'code', 'bad_subject');
+  end if;
   if p_stage is null or p_stage < 1 or p_stage > 6 then return jsonb_build_object('ok', false, 'code', 'bad_stage'); end if;
   if length(v_problem) < 1 then return jsonb_build_object('ok', false, 'code', 'empty_problem'); end if;
   if length(v_problem) > 1000 or length(v_reason) > 1000 then return jsonb_build_object('ok', false, 'code', 'too_long'); end if;
@@ -349,7 +352,7 @@ begin
     v_date := p_retry_date::date;
   end if;
   insert into public.hy_wrong_notes (family_id, subject, stage, unit_id, unit_name, stage_name, problem, reason, retry_date)
-  values (v_fid, 'math', p_stage, btrim(coalesce(p_unit_id, '')), left(coalesce(p_unit_name, ''), 120),
+  values (v_fid, v_subject, p_stage, btrim(coalesce(p_unit_id, '')), left(coalesce(p_unit_name, ''), 120),
           left(coalesce(p_stage_name, ''), 60), v_problem, v_reason, v_date)
   returning * into v_row;
   return jsonb_build_object('ok', true, 'note', jsonb_build_object(

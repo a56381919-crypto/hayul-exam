@@ -98,32 +98,70 @@ input[type="number"] { -moz-appearance: textfield; }
 .btn.ghost { background: transparent; }
 .btn.primary { background: var(--leaf); color: var(--card); border-color: var(--leaf); font-family: Jua, sans-serif; font-size: 20px; }
 
-/* ---------- 아이 프로필 전환 바 (하율 / 하민) ---------- */
-.profile-bar {
-  max-width: 640px;
-  margin: 8px auto 0;
-  padding: 0 16px;
-  display: flex;
-  gap: 8px;
-  justify-content: center;
-}
-.profile-btn {
-  flex: 1;
-  max-width: 180px;
-  min-height: 42px;
-  border-radius: 99px;
-  font-family: Jua, 'Gowun Dodum', sans-serif;
-  font-size: 18px;
-  padding: 6px 10px;
+/* ---------- 상단 헤더 · 가족 아이디 옆 작은 프로필 칩 + 드롭다운 (하율 / 하민) ---------- */
+.profile-chip-wrap { position: relative; display: inline-flex; align-items: center; }
+.profile-chip {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 4px;
-  background: var(--card);
-  color: var(--sub);
+  gap: 3px;
+  min-height: 30px;
+  padding: 4px 8px 4px 10px;
+  border-radius: 99px;
+  border: 1.5px solid var(--leaf);
+  background: var(--sun);
+  color: var(--ink);
+  font-family: Jua, 'Gowun Dodum', sans-serif;
+  font-size: 14px;
+  line-height: 1;
+  white-space: nowrap;
 }
-.profile-btn.sel { background: var(--sun); color: var(--ink); border-color: var(--leaf); }
-.profile-btn .lock-ico { font-size: 12px; line-height: 1; }
+.profile-chip-label { display: inline-flex; align-items: center; gap: 3px; }
+.profile-chip .lock-ico { font-size: 11px; line-height: 1; }
+.profile-chip .profile-caret { font-size: 10px; line-height: 1; opacity: .75; transition: transform .15s ease; }
+.profile-chip[aria-expanded="true"] .profile-caret { transform: rotate(180deg); }
+.profile-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 18;
+  min-width: 108px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  background: var(--card);
+  border: 2px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 6px 18px rgba(29, 49, 80, .18);
+}
+.profile-opt {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  min-height: 38px;
+  padding: 5px 10px;
+  border: 1.5px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink);
+  font-family: Jua, 'Gowun Dodum', sans-serif;
+  font-size: 16px;
+  line-height: 1;
+  white-space: nowrap;
+}
+.profile-opt:hover { background: var(--bg); }
+.profile-opt.sel { background: var(--sun); border-color: var(--leaf); }
+.profile-opt .lock-ico { font-size: 11px; line-height: 1; }
+.profile-opt-check { margin-left: auto; font-size: 12px; line-height: 1; }
+@media (max-width: 420px) {
+  .topbar { padding-left: 12px; padding-right: 12px; gap: 6px; }
+  .topbar-right { gap: 5px; margin-left: auto; justify-content: flex-end; }
+  .save-chip { font-size: 12px; padding: 2px 7px; }
+  .user-chip { font-size: 13px; max-width: 104px; }
+  .profile-chip { min-height: 28px; padding: 4px 7px 4px 9px; font-size: 13px; }
+  .btn.ghost.small { font-size: 13px; padding: 4px 8px; }
+}
 .app.gated #n, .app.gated #sd-handle, .app.gated #pl { display: none !important; }
 .app.gated main { padding-bottom: calc(36px + env(safe-area-inset-bottom, 0px)); }
 

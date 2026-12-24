@@ -31,10 +31,13 @@
     <div class="topbar-right">
       <span id="save-chip" class="save-chip" data-state="idle" aria-live="polite">저장됨</span>
       <span class="user-chip" title="가족 아이디"><span class="user-ico" aria-hidden="true">👤</span><span id="user-name"></span></span>
+      <div class="profile-chip-wrap">
+        <button id="profile-chip" class="profile-chip" type="button" data-act="profile-menu" aria-haspopup="menu" aria-expanded="false" aria-controls="profile-menu" title="아이 프로필 바꾸기"><span id="profile-chip-label" class="profile-chip-label"></span><span class="profile-caret" aria-hidden="true">▾</span></button>
+        <div id="profile-menu" class="profile-menu" role="menu" aria-label="아이 프로필" hidden></div>
+      </div>
       <button id="logout-btn" class="btn ghost small" type="button" data-act="logout">로그아웃</button>
     </div>
   </header>
-  <div id="profile-bar" class="profile-bar" role="group" aria-label="아이 프로필"></div>
   <main id="m" aria-live="polite"></main>
 
   <!-- 하단 고정 오디오 플레이어 바 (탭바 바로 위) -->

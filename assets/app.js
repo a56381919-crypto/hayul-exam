@@ -270,7 +270,8 @@
     sdFilter: 'all',
     sdFormOpen: false,
     sdEditId: null,
-    sdDraft: null
+    sdDraft: null,
+    profileMenuOpen: false
   };
   var audioRetry = 0;
 
@@ -1032,16 +1033,44 @@
     }).join('');
   }
 
-  function renderProfileBar() {
-    var el = $('profile-bar');
-    if (!el) return;
+  /* 헤더의 가족 아이디 옆 작은 프로필 칩 — 평소엔 현재 프로필 이름만 보이고, 누르면 드롭다운으로 전환 */
+  function renderProfileChip() {
+    var btn = $('profile-chip');
+    var menu = $('profile-menu');
+    if (!btn || !menu) return;
     var cur = state.profileGate ? state.profileGate.profile : state.profile;
-    el.innerHTML = PROFILES.map(function (p) {
+    var labEl = $('profile-chip-label');
+    if (labEl) {
+      labEl.innerHTML = (state.pins[cur] ? '<span class="lock-ico" aria-hidden="true">🔒</span>' : '') + esc(PROFILE_LABEL[cur] || '');
+    }
+    var open = !!state.profileMenuOpen && !!state.token;
+    btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+    menu.hidden = !open;
+    if (!open) { menu.innerHTML = ''; return; }
+    menu.innerHTML = PROFILES.map(function (p) {
       var on = p === cur;
       var locked = !!state.pins[p];
-      return '<button type="button" class="profile-btn' + (on ? ' sel' : '') + '" data-profile="' + p + '" aria-pressed="' + on + '">' +
-        (locked ? '<span class="lock-ico" aria-hidden="true">🔒</span>' : '') + esc(PROFILE_LABEL[p]) + '</button>';
+      return '<button type="button" class="profile-opt' + (on ? ' sel' : '') + '" role="menuitemradio" aria-checked="' + on + '" data-profile="' + p + '">' +
+        (locked ? '<span class="lock-ico" aria-hidden="true">🔒</span>' : '') +
+        '<span class="profile-opt-name">' + esc(PROFILE_LABEL[p]) + '</span>' +
+        (on ? '<span class="profile-opt-check" aria-hidden="true">✓</span>' : '') + '</button>';
     }).join('');
+  }
+
+  function closeProfileMenu(refocus) {
+    if (!state.profileMenuOpen) return;
+    state.profileMenuOpen = false;
+    renderProfileChip();
+    if (refocus) {
+      var c = $('profile-chip');
+      if (c && c.focus) { try { c.focus(); } catch (e) {} }
+    }
+  }
+
+  function toggleProfileMenu() {
+    if (!state.token) return;
+    state.profileMenuOpen = !state.profileMenuOpen;
+    renderProfileChip();
   }
 
   function renderParentLockHtml() {
@@ -1091,7 +1120,7 @@
     $('app').hidden = false;
     var un = $('user-name');
     if (un) un.textContent = state.username || '';
-    renderProfileBar();
+    renderProfileChip();
     var appEl = $('app');
     var gated = !!state.profileGate;
     appEl.classList.toggle('gated', gated);
@@ -1184,6 +1213,7 @@
     state.parentPin = null;
     state.parentError = '';
     state.profileGate = null;
+    state.profileMenuOpen = false;
     state.pinBusy = false;
     state.audio = {};
     state.audioCache = {};
@@ -1309,6 +1339,7 @@
     state.profile = p;
     state.S = state.P[p];
     state.profileGate = null;
+    state.profileMenuOpen = false;
     state.kept = {};
     try { localStorage.setItem(PROFILE_KEY, p); } catch (e) {}
     draw();
@@ -1977,6 +2008,10 @@
   var fileInput = null;
 
   document.addEventListener('click', function (e) {
+    if (state.profileMenuOpen) {
+      var pcWrap = e.target.closest && e.target.closest('.profile-chip-wrap');
+      if (!pcWrap) closeProfileMenu(false);
+    }
     if (e.target.closest && e.target.closest('#sd-handle')) { toggleSched(); return; }
     if (e.target.closest && (e.target.closest('#sd-scrim') || e.target.closest('#sd-close'))) { closeSched(); return; }
     var backdrop = e.target.closest && e.target.closest('.modal-backdrop');
@@ -2000,10 +2035,16 @@
       closeModal(); return;
     }
     if (d.act === 'profile-gate-cancel') { cancelProfileGate(); return; }
+    if (d.act === 'profile-menu') { toggleProfileMenu(); return; }
 
     if (!state.token) return;
 
-    if (b.classList.contains('profile-btn') && d.profile) { requestProfile(d.profile); return; }
+    if (b.classList.contains('profile-opt') && d.profile) {
+      state.profileMenuOpen = false;
+      requestProfile(d.profile);
+      renderProfileChip();
+      return;
+    }
     if (d.act === 'child-pin-remove' && d.cp) {
       var cpLab = PROFILE_LABEL[d.cp] || '';
       openConfirm({ title: cpLab + ' 프로필 PIN을 해제할까요?', body: '해제하면 ' + cpLab + ' 프로필을 PIN 없이 바로 열 수 있어요.', confirmLabel: '해제', kind: 'child-pin-remove', profile: d.cp });
@@ -2155,6 +2196,7 @@
     if (e.key === 'Escape') {
       if (state.modal) { closeModal(); return; }
       if (state.sdOpen) { closeSched(); return; }
+      if (state.profileMenuOpen) { closeProfileMenu(true); return; }
     }
   });
 
